@@ -68,6 +68,7 @@ Re-read this file at the start of every step.
 
 ## Decisions (filled in as Artur answers)
 
-- Green incentive BER threshold: _pending (backlog proposal: B3 or better)_.
-- On-chain status field name for US-323: _pending (recon: web already reads `loanNote.chainStatus`)_.
-- Reviews readable by brokers too, or only underwriters: _pending_.
+- Green incentive BER threshold: **B3 or better** (A1–B3 qualify, C1 and worse do not). Agreed 2026-11-28.
+- On-chain status field for US-323: **keep `loanNote.chainStatus`** (`minted` → `funded` → `closed`);
+  the web already reads it. No new `onchainStatus` field.
+- Reviews: **all staff (brokers and underwriters) can read**, borrowers read their own.
