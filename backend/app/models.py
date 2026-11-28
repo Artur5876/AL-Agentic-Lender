@@ -73,6 +73,17 @@ class ApplicationCreate(ApiModel):
     financials: Financials
     property: PropertyWithPrice
     valuation_id: str | None = None
+    broker_id: str | None = Field(
+        default=None, min_length=1, max_length=128,
+        description="Optional (US-304): UID of a user with role broker. Omitted = the default "
+                    "broker from config (AL_DEFAULT_BROKER_UID), or null.")
+
+
+class BrokerAssignment(ApiModel):
+    """Body of POST /applications/{id}/broker (US-304, underwriter only)."""
+
+    broker_id: str = Field(min_length=1, max_length=128,
+                           description="UID of a user with role broker.")
 
 
 # ---------- borrowing estimate (US-111) ----------

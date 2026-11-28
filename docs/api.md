@@ -116,6 +116,7 @@ underwriters get `role` set by the seed script.
 | `POST /applications` | borrower | Submit an application → status `applied`; the AI committee then runs in the background and moves it to `ai_deliberated` | US-112, US-313 |
 | `GET /applications/{id}` | owner, assigned broker, underwriter | Read one application (404 if not yours) | US-311 |
 | `POST /applications/{id}/status` | per state machine | `{ "to": "<status>", "reason": "..." }`. **`underwriter_approved` also mints the loan note** (see below) | US-302, US-251, US-331 |
+| `POST /applications/{id}/broker` | underwriter | `{ "brokerId": "<broker uid>" }` → the updated application. Assigns or changes the broker; status unchanged. `400 bad_broker` if that UID is not a broker | US-304 |
 
 ### Who may call what (US-312)
 
@@ -132,6 +133,7 @@ and project, via the Firebase Admin SDK), then reads the role from the `role` cl
 | `GET /applications/{id}` | 401 | 200 own · 404 others | 200 assigned · 404 others | 200 any |
 | `POST /applications/{id}/status` → `underwriter_approved`, `conditionally_approved`, `declined` | 401 | 403 `actor_not_allowed` (own) · 404 others | 403 `actor_not_allowed` (assigned) · 404 others | **200** (if the state machine allows the move) |
 | `POST /applications/{id}/status` → `funded`, `closed` | 401 | 403 `actor_not_allowed` | 403 `actor_not_allowed` | **200** (if allowed) |
+| `POST /applications/{id}/broker` | 401 | 403 `forbidden` | 403 `forbidden` | **200** · 404 unknown id · 400 `bad_broker` |
 | `applied` → `ai_deliberated` | — | — | — | — (system only, automatic, US-313) |
 
 - **404 instead of 403** for files you may not see is deliberate, so application IDs cannot be
@@ -182,9 +184,15 @@ POST /applications
                   "loanAmount": 335000, "termYears": 30 },
   "property": { "county": "Cork", "floorAreaM2": 110, "bedrooms": 3,
                 "propertyType": "semi_detached", "ber": "B2", "askingPrice": 395000 },
-  "valuationId": "<from POST /valuations, optional>"
+  "valuationId": "<from POST /valuations, optional>",
+  "brokerId": "<broker uid, optional (US-304)>"
 }
 ```
+
+`brokerId` is optional. Omitted = the default broker (`AL_DEFAULT_BROKER_UID`), or `null` if none is set.
+If given, it must be a user whose `users/{uid}.role` is `broker`, otherwise `400 bad_broker` and nothing
+is saved. Underwriters can change it later with `POST /applications/{id}/broker` (US-304); the
+assigned broker is the one who can read the application, its messages and its decisions.
 
 Response `201`: the stored application (`id` like `AL-2026-0122`, `status: "applied"`,
 `statusLabel: "Applied"`, `metrics` filled by the calculation module: `lti`, `ltv`, `dti`,
@@ -235,6 +243,7 @@ Minting takes a few seconds: show a spinner on the button. If it fails the API r
 | 409 | `invalid_transition` | Status change not allowed from the current status |
 | 422 | `validation_error` / `reason_required` | Bad input; `details` lists the fields |
 | 400 | `bad_valuation` | `valuationId` unknown or not yours |
+| 400 | `bad_broker` | `brokerId` is not a user with role broker (US-304) |
 | 502 | `mint_failed` | Approval: the loan note could not be minted / audit hash not recorded. Status unchanged; retry |
 
 Show `message` to the user; use `details[].field` to highlight form fields.
