@@ -14,6 +14,7 @@ import ie.mtu.agenticlender.screens.LoginScreen
 import ie.mtu.agenticlender.screens.MyApplicationScreen
 import ie.mtu.agenticlender.screens.PropertyCheckerScreen
 import ie.mtu.agenticlender.screens.RegisterScreen
+import ie.mtu.agenticlender.screens.SupportRequestScreen
 import ie.mtu.agenticlender.api.ValuationDraft
 
 @Composable
@@ -69,6 +70,10 @@ fun AppNavigation() {
                 // AL-3 US-111: borrowing estimate
                 onEstimate = {
                     navController.navigate("borrowingEstimate")
+                },
+                // AL-12 US-161: support request form
+                onSupport = {
+                    navController.navigate("supportRequest")
                 }
             )
         }
@@ -97,6 +102,14 @@ fun AppNavigation() {
 
             MyApplicationScreen(
                 // popBackStack() goes back one screen, like the phone's Back button
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        // AL-12 US-161 Submit a support request
+        composable("supportRequest") {
+
+            SupportRequestScreen(
                 onBack = { navController.popBackStack() }
             )
         }
