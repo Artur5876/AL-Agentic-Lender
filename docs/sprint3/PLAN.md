@@ -1,6 +1,6 @@
 # Sprint 3 — Core plan (Artur, Core lead)
 
-Group 11, AL: Agentic Lender. Jira project: AL. Sprint 3 deadline: _[FILL IN]_. Final demo: Mon 4 Jan 2027.
+Group 11, AL: Agentic Lender. Jira project: AL. Sprint 3 deadline: Sun 29 Nov 2026 (night). Final demo: Mon 4 Jan 2027.
 Re-read this file at the start of every step.
 
 ## Hard rules
@@ -53,20 +53,59 @@ Re-read this file at the start of every step.
 
 ## Steps
 
-| # | Step | Stories | Status |
+Before Step 1 (done 28 Nov): US-304 broker assignment (AL-31) is **Done** on branch
+`core/us-304-broker-assignment`, merged into develop (d13e900). Backend 319 passed, 7 skipped.
+
+| # | Step | Stories (Jira) | Status |
 |---|---|---|---|
-| 0 | Recon + this plan | — | Done (awaiting review) |
-| 1 | Housekeeping Musts (one commit per story) | US-603, US-341, US-602 | To do |
-| 2 | Broker assignment + rules/tests for messages, support requests, reviews, payments | US-304 | To do |
-| 3 | Audit verify endpoint | US-332 | To do |
-| 4 | Green Mortgage Smart Incentive | US-501 | To do |
-| 5 | On-chain loan-note status follows the application | US-323 | To do |
-| 6 | Synthetic demo data | US-604 | To do |
-| 7 | Optional, only on "do 7a" / "do 7b": Stripe test-mode payments (US-151) / rate-shock endpoint (US-241) | — | Not started |
-| 8 | Core regression check from a clean state | all | To do |
-| 9 | Sprint documentation drafts (docs/sprint3/core/) | own stories | To do |
+| 0 | Refresh this plan (no code) | — | Done |
+| 1 | Housekeeping gaps: `__pycache__`/`*.pyc` in .gitignore + untrack .pyc; CI contracts job (+ mobile unit tests if no mobile change); README test commands | US-602 (AL-55), US-603 (AL-56) | To do |
+| 2 | Audit check `GET /applications/{appId}/audit-check` (D2) | US-332 (AL-39) | To do |
+| 3 | Green Mortgage Smart Incentive: contract discount + backend + greenIncentive (D3) | US-501 (AL-52) | To do |
+| 4 | On-chain status follows the application: `setStatus` + POST status path (D4) | US-323 (AL-37) | To do |
+| 5 | Synthetic demo data, consistent, real chain data with `--chain` (D5) | US-604 (AL-57) | To do |
+| 6 | Optional, only on "do 6a" / "do 6b": 6a stress-test endpoint (US-241), 6b Stripe test-mode payments (US-151) | US-241, US-151 | Not started |
+| 7 | Clean-state regression (all suites; Docker end-to-end if possible) | all | To do |
+| 8 | Sprint 3 Core documentation drafts in `docs/sprint3/core-sprint3.md` | own stories | To do |
 
 ## Decisions (filled in as Artur answers)
+
+- **D1. The audit record is frozen.** Don't change `build_audit_record`, `canonical_json` or `audit_hash`
+  (would break every hash already on-chain). New fields (green incentive, chain status) stay out of it.
+- **D2. US-332** `GET /applications/{appId}/audit-check`. Underwriters and the assigned broker (borrowers
+  403; other brokers 404, as GET /applications/{id}). Rebuild with the existing
+  `build_audit_record(application, application["decision"], deliberation creditMemo)`, hash it, read
+  `getAuditHash(tokenId)`, return `{applicationId, tokenId, recomputedHash, storedHash (loanNote.auditHash),
+  onChainHash, matches (recomputed == on-chain), checkedAt}`. Writes nothing. Errors: 409 `not_minted`
+  (no loanNote), 502 `chain_unavailable`.
+- **D3. US-501** BER A1–B3 qualifies; 25 bps off the base APR (`AL_DEFAULT_APR_BPS`, 390). The contract
+  applies it. New signature (approved; chain.py is the only caller):
+  `mint(address to, uint256 principalCents, uint16 baseAprBps, uint8 termYears, bytes32 borrowerRef, uint8 berIndex)`.
+  `berIndex` = position in A1 A2 A3 B1 B2 B3 C1 C2 C3 D1 D2 E1 E2 F G (0–14, B3 = 5). Constants
+  `GREEN_DISCOUNT_BPS = 25`, `GREEN_MAX_BER_INDEX = 5`. Loan struct keeps `aprBps` (final rate), adds
+  `baseAprBps` and `berIndex`. Revert `InvalidLoanTerms` if berIndex > 14 or APR would be <= 0.
+  `LoanMinted` unchanged (aprBps = final); new event `GreenDiscountApplied(tokenId, baseAprBps, aprBps)`.
+  Backend: `green_incentive(ber, base_apr_bps)` in `backend/app/green.py` (order from `models.Ber`) + a
+  pytest that fails if LoanNote.sol's constants differ from Python's. Firestore:
+  `applications/{id}.greenIncentive = {qualifies, ber, discountBps, baseAprBps, aprBps}` set at submission
+  (US-502 preview); `loanNote` gains `aprBps` (final, from LoanMinted), `baseAprBps`, `greenDiscountBps`.
+  LTI/LTV/DTI/repayment metrics are NOT recomputed with the discount.
+- **D4. US-323** contract `setStatus(uint256 tokenId, LoanStatus to)`, MINTER_ROLE only, forward only
+  Minted→Funded→Closed (else revert `InvalidStatusChange`), event `LoanStatusChanged(tokenId, from, to)`.
+  Backend POST /applications/{id}/status with `to` = funded/closed: `check_transition` → require
+  `loanNote.tokenId` (else 409 `no_loan_note`) → `chain.set_loan_status` → one Firestore transaction
+  (status + history + `loanNote.chainStatus` + `loanNote.chainStatusTxHash`). Chain failure → 502
+  `chain_failed`, status unchanged. Same "chain first, then one transaction" pattern and critical log as
+  decisions.py. chainStatus values stay minted/funded/closed.
+- **D5. US-604** keep the 10 users and 7 W-02 applications (same refs, one per state). Metrics from
+  `integrations.compute_metrics` (drop "seed-illustrative"); `greenIncentive`; every application past
+  `applied` gets a stub deliberation + aiRecommendation shaped like `record_deliberation` (`isStub: true`);
+  a decision for decided ones. New `--chain` flag (anvil + deployed contract): approved/funded/closed go
+  through `apply_decision` then the US-323 path, so loan notes and audit hashes are real and audit-check
+  returns `matches: true`. Without `--chain`: `loanNote: null` and a printed warning. Never write made-up
+  hashes. Keep the emulator-only guard and the wipe.
+- **D6. Base APR mismatch:** calc module base_apr 4.00 % vs loan note default 3.90 %. Change neither;
+  list under "Open questions" in Step 3.
 
 - Green incentive BER threshold: **B3 or better** (A1–B3 qualify, C1 and worse do not). Agreed 2026-11-28.
 - On-chain status field for US-323: **keep `loanNote.chainStatus`** (`minted` → `funded` → `closed`);
