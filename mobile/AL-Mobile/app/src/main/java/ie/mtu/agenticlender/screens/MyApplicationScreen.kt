@@ -2,6 +2,7 @@ package ie.mtu.agenticlender.screens
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -11,10 +12,16 @@ import androidx.compose.ui.unit.dp
 import ie.mtu.agenticlender.application.DTI_EXPLANATION
 import ie.mtu.agenticlender.application.LTV_EXPLANATION
 import ie.mtu.agenticlender.application.BorrowerApplication
+import ie.mtu.agenticlender.application.LoanNote
 import ie.mtu.agenticlender.application.PENDING_TEXT
+import ie.mtu.agenticlender.application.chainStatusLabel
 import ie.mtu.agenticlender.application.checkText
+import ie.mtu.agenticlender.application.formatApr
+import ie.mtu.agenticlender.application.formatEuro
 import ie.mtu.agenticlender.application.formatPercent
+import ie.mtu.agenticlender.application.formatTerm
 import ie.mtu.agenticlender.application.formatTime
+import ie.mtu.agenticlender.application.formatTokenId
 import ie.mtu.agenticlender.application.isPending
 import ie.mtu.agenticlender.application.listenToLatestApplication
 import ie.mtu.agenticlender.application.nextStepText
@@ -24,6 +31,7 @@ import ie.mtu.agenticlender.application.upcomingStatuses
 // "My application" screen:
 // - AL-8 US-132: the application's lifecycle state, with a timeline and timestamps, updating live
 // - AL-7 US-131: LTV and DTI with a one-line explanation each, "Pending" until the AI committee is done
+// - AL-9 US-133: the digital loan note, shown once it has been minted
 @Composable
 fun MyApplicationScreen(
     // Goes back to the screen you came from. Empty by default so old calls still work.
@@ -92,11 +100,55 @@ private fun ApplicationDetails(application: BorrowerApplication) {
         }
     }
 
+    // AL-9: the loan note card only appears once the loan note has been minted
+    val loanNote = application.loanNote
+    if (loanNote != null) {
+        Spacer(modifier = Modifier.height(16.dp))
+        LoanNoteCard(loanNote)
+    }
+
     Spacer(modifier = Modifier.height(16.dp))
     Timeline(application)
 
     Spacer(modifier = Modifier.height(16.dp))
     MetricsCard(application)
+}
+
+// AL-9 US-133: token ID, transaction hash, principal, APR, term and on-chain status
+@Composable
+private fun LoanNoteCard(loanNote: LoanNote) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text("Your digital loan note", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Your loan is recorded on the blockchain.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                "On-chain status: ${chainStatusLabel(loanNote.chainStatus)}",
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text("Token ID: ${formatTokenId(loanNote.tokenId)}")
+            Text("Principal: ${formatEuro(loanNote.principal)}")
+            Text("APR: ${formatApr(loanNote.aprBps)}")
+            Text("Term: ${formatTerm(loanNote.termYears)}")
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // The hash is long, so it's in small text. SelectionContainer lets the borrower copy it.
+            Text("Transaction hash:")
+            SelectionContainer {
+                Text(
+                    text = loanNote.txHash.ifEmpty { "—" },
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+    }
 }
 
 // AL-8: every status reached so far (with time and reason), then the ones still to come
