@@ -43,7 +43,7 @@ fun LoanApplicationScreen(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        Text("Loan Application", style = MaterialTheme.typography.headlineMedium)
+        // The title "Loan Application" is in the app's top bar (navigation/AppNavigation.kt)
 
         // AL-8 / AL-7: always reachable from here, not only after submitting
         TextButton(onClick = onViewApplication) {

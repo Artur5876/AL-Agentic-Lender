@@ -2,13 +2,17 @@ package ie.mtu.agenticlender.screens
 
 import android.content.Context
 import android.provider.Settings
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import android.util.Log
@@ -125,20 +129,51 @@ fun LoginScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
 
-        Spacer(modifier = Modifier.height(60.dp))
+        Spacer(modifier = Modifier.height(48.dp))
 
+        // LOGO: a circle in the app's main colour with "AL" in white
+        Box(
+            modifier = Modifier
+                .size(88.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "AL",
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimary
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // APP NAME: bold, in the app's main colour
         Text(
-            text = "AL Agentic Lender",
-            style = MaterialTheme.typography.headlineMedium
+            text = "Agentic Lender",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
-
+        // SHORT TAGLINE under the name, in a softer grey
         Text(
-            text = "Sign in to continue"
+            text = "Smarter mortgage decisions",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Spacer(modifier = Modifier.height(30.dp))
+        Spacer(modifier = Modifier.height(32.dp))
+
+        // "Sign in to continue" as a small heading, lined up with the left of the form
+        Text(
+            text = "Sign in to continue",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
 
         OutlinedTextField(
             value = email,
@@ -214,6 +249,9 @@ fun LoginScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
+        // Hidden for now: the emulator/API connectivity test button (only needed for debugging).
+        // To bring it back, remove the /* and */ below.
+        /*
         // This raw OkHttp request tests emulator connectivity without using FirebaseAuth.
         OutlinedButton(
             onClick = {
@@ -237,6 +275,7 @@ fun LoginScreen(
                 style = MaterialTheme.typography.bodySmall
             )
         }
+        */
 
         Spacer(modifier = Modifier.height(12.dp))
 
@@ -249,28 +288,7 @@ fun LoginScreen(
             Text("Create Account")
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
-
-        OutlinedButton(
-            onClick = {
-
-                /*
-                 * TODO US-102
-                 *
-                 * Firebase.auth.signOut()
-                 *
-                 * Clear session
-                 * Return to LoginScreen
-                 */
-
-                FirebaseAuth.getInstance().signOut()
-
-                successMessage = "Logged out successfully"
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Logout")
-        }
+        // AL-2 US-102: Logout is now in the top bar once you're signed in (navigation/AppNavigation.kt)
 
         Spacer(modifier = Modifier.height(16.dp))
 
