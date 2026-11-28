@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     # Projects whose ID starts with "demo-" can only ever talk to the emulators.
     firebase_project_id: str = "demo-al-group11"
 
-    # S1 stand-in for US-304 (broker assignment): every new application goes to this broker.
+    # US-304: broker for new applications that do not name one (brokerId in the request).
     default_broker_uid: str | None = None
 
     # Origins allowed to call the API from a browser (the React dev server).

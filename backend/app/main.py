@@ -33,6 +33,7 @@ from .models import (
     AffordabilityRequest,
     ApplicationCreate,
     ApplicationOut,
+    BrokerAssignment,
     ErrorResponse,
     PropertySpec,
     StatusChange,
@@ -124,6 +125,16 @@ def create_app(settings: Settings | None = None, repo: Repository | None = None,
     async def _not_found(_: Request, exc: NotFound):
         return _error(404, "not_found", f"No application '{exc}'.")
 
+    def _require_broker(uid: str) -> str:
+        """US-304: brokerId must be an existing user whose users/{uid}.role is "broker".
+        Only the Admin SDK (seed / admin script) can write that role; the rules let a
+        client create its own profile only as "borrower" and never change the role."""
+        user = repo.get_user(uid)
+        if user is None or user.get("role") != Actor.BROKER.value:
+            raise HTTPException(400, {"code": "bad_broker",
+                                      "message": f"'{uid}' is not a broker."})
+        return uid
+
     # ----- endpoints -----
     @app.get("/health", tags=["system"])
     def health() -> dict:
@@ -162,7 +173,7 @@ def create_app(settings: Settings | None = None, repo: Repository | None = None,
         background: BackgroundTasks,
         user: CurrentUser = Depends(require_role(Actor.BORROWER)),
     ):
-        data = body.model_dump(by_alias=True, exclude={"valuation_id"})
+        data = body.model_dump(by_alias=True, exclude={"valuation_id", "broker_id"})
         data["valuation"] = None
         if body.valuation_id:
             v = repo.get_valuation(body.valuation_id)
@@ -174,7 +185,9 @@ def create_app(settings: Settings | None = None, repo: Repository | None = None,
         data |= {
             "borrowerId": user.uid,
             "borrowerName": user.name or user.email or user.uid,
-            "brokerId": settings.default_broker_uid,
+            # US-304: chosen broker if given (must be a broker), else the config default.
+            "brokerId": (_require_broker(body.broker_id) if body.broker_id
+                         else settings.default_broker_uid),
         }
         data["metrics"] = integrations.compute_metrics(data)
         doc = repo.create_application(data, user.uid, _now())
@@ -207,6 +220,18 @@ def create_app(settings: Settings | None = None, repo: Repository | None = None,
         else:
             updated = repo.change_status(app_id, body.to, user.role, user.uid, body.reason,
                                          _now())
+        return _to_out(updated)
+
+    @app.post("/applications/{app_id}/broker", response_model=ApplicationOut,
+              tags=["applications"], responses=ERRORS,
+              summary="Underwriter assigns or changes the application's broker (US-304)")
+    def assign_broker(app_id: str, body: BrokerAssignment,
+                      user: CurrentUser = Depends(require_role(Actor.UNDERWRITER))):
+        if repo.get_application(app_id) is None:
+            raise NotFound(app_id)
+        broker_id = _require_broker(body.broker_id)
+        updated = repo.assign_broker(app_id, broker_id, _now())
+        log.info("Application %s assigned to broker %s by %s", app_id, broker_id, user.uid)
         return _to_out(updated)
 
     return app

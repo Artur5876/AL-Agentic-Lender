@@ -86,3 +86,27 @@ def test_record_decision_writes_application_and_decision_doc(repo):
         repo.record_decision(app["id"], Status.UNDERWRITER_APPROVED, Actor.UNDERWRITER, "uw",
                              None, now, decision, doc, note)
     assert len(repo.list_decisions(app["id"])) == 1
+
+
+def test_assign_broker_updates_application_and_decision_copies(repo):
+    """US-304: one transaction (with a query) updates brokerId on the app and its decisions."""
+    from app.lifecycle import Actor, Status
+    from app.repository import NotFound
+    app = _new_app(repo)
+    now = datetime.now(UTC)
+    repo.change_status(app["id"], Status.AI_DELIBERATED, Actor.SYSTEM, "system", None, now)
+    decision = {"outcome": "declined", "reason": "LTV", "by": "uw", "at": now}
+    repo.record_decision(app["id"], Status.DECLINED, Actor.UNDERWRITER, "uw", "LTV", now,
+                         decision, {"applicationId": app["id"], "brokerId": "broker-ciaran",
+                                    **decision}, None)
+    repo._db.document("users/broker-orla").set({"uid": "broker-orla", "role": "broker"})
+
+    out = repo.assign_broker(app["id"], "broker-orla", now)
+
+    assert out["brokerId"] == "broker-orla" and out["status"] == "declined"
+    assert repo.get_application(app["id"])["brokerId"] == "broker-orla"
+    assert [d["brokerId"] for d in repo.list_decisions(app["id"])] == ["broker-orla"]
+    assert repo.get_user("broker-orla")["role"] == "broker"
+    assert repo.get_user("nobody") is None
+    with pytest.raises(NotFound):
+        repo.assign_broker("AL-2026-9999", "broker-orla", now)

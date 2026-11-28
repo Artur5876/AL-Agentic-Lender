@@ -32,7 +32,7 @@ Status: **draft, not yet agreed.**
 | `decisions/{decisionId}` | API only | Staff who can see the application | S2 |
 | `payments/{paymentId}` | API only (after Stripe confirms) | Owner; underwriters | S3 |
 | `supportRequests/{id}` | Borrower creates own (rules) | Owner; staff | S3 |
-| `reviews/{id}` | Borrower creates own (rules) | Owner; underwriters | S3 |
+| `reviews/{id}` | Borrower creates own (rules) | Owner; staff (brokers + underwriters) | S3 |
 | `counters/{name}` | API only | Nobody | S1 |
 
 Messages are a subcollection of the application (not a top-level `messages` collection as listed in
@@ -62,7 +62,7 @@ The document ID is the human reference, e.g. `AL-2026-0117` (matches the mock-up
 | `reference` | string | API | Same as document ID |
 | `borrowerId` | string | API | UID from the caller's token |
 | `borrowerName` | string | API | Copied so the pipeline needs no extra read |
-| `brokerId` | string or null | API | Assigned broker UID (US-304). S1: default broker from config, or null |
+| `brokerId` | string or null | API | Assigned broker UID (US-304). At submission: the optional `brokerId` in the request, else `AL_DEFAULT_BROKER_UID`, else null. Changed only by an underwriter via `POST /applications/{id}/broker`. Must be a user whose `users/{uid}.role` is `broker` (only the Admin SDK can write that role). Not part of the audit hash, so reassigning never breaks US-332 |
 | `status` | string | API | Code from section 3 |
 | `statusHistory` | array of map | API | `{status, at, by, role, reason}` appended on every change |
 | `buyerType` | string | client input | `first_time` or `subsequent` |
@@ -175,11 +175,19 @@ To verify a decision later, rebuild the record from Firestore, hash it and compa
 
 ### 2.6 Later sprints (shape only, owners fill in details)
 
-- `applications/{id}/messages/{messageId}`: `senderId`, `senderRole`, `text` (1–2000 chars), `sentAt` (server time).
-- `supportRequests/{id}`: `borrowerId`, `applicationId` (optional), `category`, `description`, `status: "open"`, `createdAt`.
-  The reference shown to the user (US-161) is the document ID.
-- `reviews/{id}`: `borrowerId`, `rating` (1–5), `comment` (optional, ≤ 1000 chars), `createdAt`.
-- `payments/{paymentId}`: `applicationId`, `borrowerId`, `amount`, `currency`, `stripePaymentIntentId`, `status`, `createdAt`. Test mode only.
+- `applications/{id}/messages/{messageId}` (US-141/255): `senderId` (= signed-in UID), `senderRole` (= token role),
+  `text` (1–2000 chars), `sentAt` (`serverTimestamp()`); no other fields. One thread per application. Read and create:
+  the borrower, the assigned broker and underwriters, only while the application exists. No edits or deletes.
+  Access follows `brokerId`, so a reassigned broker loses the thread and the new one gets it.
+- `supportRequests/{id}` (US-161): `borrowerId` (= own UID), `applicationId` (optional, must be the borrower's own
+  application), `category` (`my_application`, `payment`, `account`, `other`), `description` (1–2000 chars),
+  `status: "open"`, `createdAt` (`serverTimestamp()`). Borrower creates and reads own (list queries need
+  `where borrowerId == myUid`); staff read all. No client edits or deletes. The reference shown to the user is the document ID.
+- `reviews/{id}` (US-162): `borrowerId` (= own UID), `rating` (integer 1–5), `comment` (optional, ≤ 1000 chars),
+  `createdAt` (`serverTimestamp()`). Borrower creates and reads own; staff (brokers + underwriters) read all. No edits or deletes.
+- `payments/{paymentId}` (US-151): `applicationId`, `borrowerId`, `amount`, `currency`, `stripePaymentIntentId`, `status`,
+  `createdAt`. Clients read only (borrower own, with `where borrowerId == myUid` for lists; underwriters all); only the
+  backend writes, after Stripe (test mode) confirms.
 
 ## 3. Status codes (lifecycle from backlog section 2.2)
 
@@ -212,8 +220,8 @@ Composite indexes for these are in `firebase/firestore.indexes.json`.
 
 1. Who sets `riskTier`, and from what? Not defined in the backlog. Proposal: the AI committee result (S2);
    null until then, shown as "—".
-2. How a broker gets assigned in S1 (US-304 is S3). Proposal: `AL_DEFAULT_BROKER_UID` config, so every
-   new application goes to the one demo broker.
+2. ~~How a broker gets assigned.~~ Done in S3 (US-304): optional `brokerId` at submission (default
+   `AL_DEFAULT_BROKER_UID`), changed by an underwriter with `POST /applications/{id}/broker`.
 3. Are the 26 counties enough, or does Dublin need splitting for the valuation model? (AI lead)
    S1: kept at 26 counties, because the Property Price Register gives county, not district,
    for the price levels the model is built on.

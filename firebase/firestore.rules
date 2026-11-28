@@ -27,6 +27,9 @@ service cloud.firestore {
         || (isBroker() && app.brokerId == uid())
         || (isBorrower() && app.borrowerId == uid());
     }
+    function appExists(appId) {
+      return exists(/databases/$(database)/documents/applications/$(appId));
+    }
     function appData(appId) {
       return get(/databases/$(database)/documents/applications/$(appId)).data;
     }
@@ -59,9 +62,13 @@ service cloud.firestore {
       allow write: if false; // backend only
 
       // ---------- messages (US-141, US-255) ----------
+      // One thread per application = this subcollection. Readers/writers: the borrower, the
+      // assigned broker (brokerId, US-304) and underwriters. Reassigning the broker moves
+      // access with it, because canReadApp reads the application each time. No edits/deletes.
       match /messages/{messageId} {
-        allow read: if canReadApp(appData(appId));
-        allow create: if canReadApp(appData(appId))
+        // appExists first: canReadApp is true for underwriters without reading the app.
+        allow read: if appExists(appId) && canReadApp(appData(appId));
+        allow create: if appExists(appId) && canReadApp(appData(appId))
           && data().keys().hasOnly(['senderId', 'senderRole', 'text', 'sentAt'])
           && data().senderId == uid()
           && data().senderRole == role()
@@ -108,6 +115,10 @@ service cloud.firestore {
         && data().keys().hasOnly(['borrowerId', 'applicationId', 'category',
                                   'description', 'status', 'createdAt'])
         && data().borrowerId == uid()
+        // optional link to an application, but only to the borrower's own one
+        && (!('applicationId' in data()) || data().applicationId == null
+            || (data().applicationId is string
+                && appData(data().applicationId).borrowerId == uid()))
         && data().category in ['my_application', 'payment', 'account', 'other']
         && data().description is string
         && data().description.size() > 0 && data().description.size() <= 2000
@@ -118,7 +129,8 @@ service cloud.firestore {
 
     // ---------- reviews (US-162) ----------
     match /reviews/{reviewId} {
-      allow read: if signedIn() && (resource.data.borrowerId == uid() || isUnderwriter());
+      // Borrower reads own; all staff (brokers + underwriters) read every review (agreed S3).
+      allow read: if signedIn() && (resource.data.borrowerId == uid() || isStaff());
       allow create: if isBorrower()
         && data().keys().hasOnly(['borrowerId', 'rating', 'comment', 'createdAt'])
         && data().borrowerId == uid()

@@ -73,6 +73,8 @@ class Repository(Protocol):
         now: datetime, decision: dict, decision_doc: dict, loan_note: dict | None,
     ) -> dict: ...
     def list_decisions(self, app_id: str) -> list[dict]: ...
+    def get_user(self, uid: str) -> dict | None: ...
+    def assign_broker(self, app_id: str, broker_id: str, now: datetime) -> dict: ...
 
 
 class InMemoryRepository:
@@ -82,6 +84,7 @@ class InMemoryRepository:
         self._valuations: dict[str, dict] = {}
         self._deliberations: dict[str, dict] = {}
         self._decisions: dict[str, dict] = {}
+        self._users: dict[str, dict] = {}
         self._counters: dict[int, int] = {}
 
     def create_application(self, data: dict, actor_uid: str, now: datetime) -> dict:
@@ -171,6 +174,30 @@ class InMemoryRepository:
         with self._lock:
             return [{"id": k, **v} for k, v in self._decisions.items()
                     if v.get("applicationId") == app_id]
+
+    def add_user(self, uid: str, data: dict) -> None:
+        """Tests only: what the seed script / registration writes to users/{uid}."""
+        with self._lock:
+            self._users[uid] = {"uid": uid, **data}
+
+    def get_user(self, uid: str) -> dict | None:
+        with self._lock:
+            doc = self._users.get(uid)
+            return dict(doc) if doc else None
+
+    def assign_broker(self, app_id, broker_id, now) -> dict:
+        """US-304: set applications/{id}.brokerId and the brokerId copy on its decisions
+        (the decisions rule reads that copy), as one step. Status is not changed."""
+        with self._lock:
+            doc = self._apps.get(app_id)
+            if doc is None:
+                raise NotFound(app_id)
+            for d in self._decisions.values():
+                if d.get("applicationId") == app_id:
+                    d["brokerId"] = broker_id
+            doc["brokerId"] = broker_id
+            doc["updatedAt"] = now
+            return {"id": app_id, **doc}
 
 
 def firestore_client(project_id: str):
@@ -308,3 +335,29 @@ class FirestoreRepository:
         q = self._db.collection("decisions").where(
             filter=self._fs.FieldFilter("applicationId", "==", app_id))
         return [{"id": s.id, **s.to_dict()} for s in q.stream()]
+
+    def get_user(self, uid: str) -> dict | None:
+        snap = self._db.collection("users").document(uid).get()
+        return {"id": snap.id, **snap.to_dict()} if snap.exists else None
+
+    def assign_broker(self, app_id, broker_id, now) -> dict:
+        """US-304, one transaction: applications/{id}.brokerId + the brokerId copy on every
+        decisions/{id} of this application (the decisions rule reads that copy)."""
+        db, fs = self._db, self._fs
+        app_ref = db.collection("applications").document(app_id)
+        decisions_q = db.collection("decisions").where(
+            filter=fs.FieldFilter("applicationId", "==", app_id))
+
+        @fs.transactional
+        def _assign(tx) -> dict:
+            snap = app_ref.get(transaction=tx)  # all reads before any write
+            if not snap.exists:
+                raise NotFound(app_id)
+            decision_refs = [d.reference for d in tx.get(decisions_q)]
+            changes = {"brokerId": broker_id, "updatedAt": now}
+            tx.update(app_ref, changes)
+            for ref in decision_refs:
+                tx.update(ref, {"brokerId": broker_id})
+            return {"id": app_id, **snap.to_dict(), **changes}
+
+        return _assign(db.transaction())
