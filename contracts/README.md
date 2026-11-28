@@ -40,8 +40,12 @@ npx hardhat test       # unit tests on the in-process Hardhat network (no node n
 
 ## Deploy to the local chain
 
+With the whole stack (`docker compose up --build`, US-341) this happens automatically: the
+one-shot `deploy` service (`contracts/Dockerfile`) waits for anvil, runs `scripts/deploy.js`, and
+exits. To deploy by hand instead (e.g. anvil only, or after restarting it):
+
 ```bash
-docker compose up anvil          # or the whole stack; RPC on http://127.0.0.1:8545
+docker compose up anvil          # RPC on http://127.0.0.1:8545
 cd contracts && npm run deploy:local
 ```
 

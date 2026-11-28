@@ -1,5 +1,8 @@
 # Local stack (US-341): one command starts everything the team needs.
+#   cp .env.example .env        (first time only)
 #   docker compose up --build
+# Order: anvil (healthy) -> deploy (LoanNote, writes contracts/deployments/local.json, exits)
+#        -> api. anvil keeps no state, so every `up` is a fresh chain with a fresh deploy.
 # Then seed demo data:  see README "Seed demo data".
 #
 #   Firebase Emulator UI  http://localhost:4000
@@ -28,7 +31,7 @@ services:
       AL_DEFAULT_BROKER_UID: broker-ciaran
       FIRESTORE_EMULATOR_HOST: firebase:8080
       FIREBASE_AUTH_EMULATOR_HOST: firebase:9099
-      # Loan note on the anvil chain (US-321/331). Deploy first: see contracts/README.md.
+      # Loan note on the anvil chain (US-321/331). The deploy service below writes the file.
       AL_CHAIN_MODE: web3
       AL_CHAIN_RPC_URL: http://anvil:8545
       AL_CHAIN_DEPLOYMENT_FILE: /app/deployments/local.json
@@ -49,11 +52,32 @@ services:
     ports:
       - "8000:8000"
     depends_on:
-      - firebase
-      - anvil
+      firebase:
+        condition: service_started
+      deploy:
+        condition: service_completed_successfully
 
   anvil:
     image: ghcr.io/foundry-rs/foundry:latest
     entrypoint: ["anvil", "--host", "0.0.0.0", "--chain-id", "31337"]
     ports:
       - "8545:8545"
+    healthcheck:
+      test: ["CMD", "cast", "block-number", "--rpc-url", "http://127.0.0.1:8545"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # One-shot: deploys LoanNote to anvil, writes contracts/deployments/local.json, exits 0.
+  deploy:
+    build: ./contracts
+    environment:
+      AL_CHAIN_RPC_URL: http://anvil:8545
+      # Optional (contracts/README.md); empty = anvil's unlocked dev account.
+      AL_CHAIN_DEPLOYER_KEY: ${AL_CHAIN_DEPLOYER_KEY:-}
+      AL_CHAIN_MINTER_ADDRESS: ${AL_CHAIN_MINTER_ADDRESS:-}
+    volumes:
+      - ./contracts/deployments:/contracts/deployments
+    depends_on:
+      anvil:
+        condition: service_healthy
