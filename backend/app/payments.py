@@ -144,7 +144,9 @@ class StripePayments:
             raise PaymentProviderUnavailable(
                 f"Stripe could not read the payment: {type(exc).__name__}.") from exc
         return {"id": pi.id, "status": pi.status, "amount": pi.amount,
-                "currency": pi.currency, "metadata": dict(pi.metadata or {})}
+                # stripe>=13 objects are not dicts: dict(pi.metadata) raises TypeError
+                "currency": pi.currency,
+                "metadata": pi.metadata.to_dict() if pi.metadata else {}}
 
 
 class FakePayments:

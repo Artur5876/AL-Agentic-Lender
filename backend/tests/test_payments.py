@@ -295,3 +295,52 @@ def test_missing_stripe_package_is_503_not_500(no_stripe_package):
         assert r.status_code == 503 and r.json()["error"]["code"] == "payments_not_configured"
         assert "not installed" in r.json()["error"]["message"] and "sk_test_abc" not in r.text
 
+
+# ---------- StripePayments with real stripe-python objects (offline, no network) ----------
+
+class _OfflineStripe:
+    """Stands in for StripeClient: returns real stripe.PaymentIntent objects, so the
+    conversion to plain dicts is tested exactly as with the live API."""
+
+    def __init__(self, intent):
+        from types import SimpleNamespace
+        self.v1 = SimpleNamespace(payment_intents=SimpleNamespace(
+            create=lambda params: intent, retrieve=lambda intent_id: intent))
+
+
+def _real_intent(metadata):
+    import stripe
+    return stripe.PaymentIntent.construct_from(
+        {"id": "pi_offline_1", "object": "payment_intent", "status": "succeeded",
+         "amount": 9500, "currency": "eur", "client_secret": "pi_offline_1_secret_x",
+         "metadata": metadata}, "sk_test_offline")
+
+
+@pytest.mark.parametrize("metadata", [{"applicationId": "AL-2026-0001", "borrowerId": "b1"},
+                                      {}], ids=["with_metadata", "empty_metadata"])
+def test_stripe_provider_converts_real_stripe_objects(metadata):
+    """Found in the live test-mode check: dict(pi.metadata) raised TypeError (500)."""
+    provider = StripePayments("sk_test_offline", "pk_test_offline")
+    provider._client = _OfflineStripe(_real_intent(metadata))
+    out = provider.retrieve_intent("pi_offline_1")
+    assert out == {"id": "pi_offline_1", "status": "succeeded", "amount": 9500,
+                   "currency": "eur", "metadata": metadata}
+    assert type(out["metadata"]) is dict
+    assert provider.create_intent(9500, "eur", metadata) == {
+        "id": "pi_offline_1", "clientSecret": "pi_offline_1_secret_x"}
+
+
+def test_confirm_flow_with_real_stripe_objects():
+    """The whole confirm path on a real stripe.PaymentIntent (what crashed live)."""
+    repo = InMemoryRepository()
+    provider = StripePayments("sk_test_offline", "pk_test_offline")
+    settings = Settings(repository="memory", auth_mode="dev", default_broker_uid="broker-ciaran")
+    client = TestClient(create_app(settings, repo, chain=FakeChain(), payments=provider))
+    app_id = client.post("/applications", json=APPLICATION, headers=BORROWER).json()["id"]
+    provider._client = _OfflineStripe(_real_intent({"applicationId": app_id,
+                                                     "borrowerId": "borrower-aoife"}))
+    r = confirm(client, app_id, "pi_offline_1")
+    assert r.status_code == 200, r.text
+    assert repo.get_application(app_id)["payment"] == {"status": "paid",
+                                                       "paymentId": "pi_offline_1"}
+
