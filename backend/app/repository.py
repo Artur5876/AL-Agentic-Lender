@@ -81,6 +81,8 @@ class Repository(Protocol):
         self, app_id: str, target: Status, actor: Actor, actor_uid: str, reason: str | None,
         now: datetime, chain_status: str, tx_hash: str,
     ) -> dict: ...
+    def record_payment(self, app_id: str, payment_id: str, doc: dict, now: datetime) -> dict: ...
+    def get_payment(self, payment_id: str) -> dict | None: ...
 
 
 class InMemoryRepository:
@@ -91,6 +93,7 @@ class InMemoryRepository:
         self._deliberations: dict[str, dict] = {}
         self._decisions: dict[str, dict] = {}
         self._users: dict[str, dict] = {}
+        self._payments: dict[str, dict] = {}
         self._counters: dict[int, int] = {}
 
     def create_application(self, data: dict, actor_uid: str, now: datetime) -> dict:
@@ -209,6 +212,29 @@ class InMemoryRepository:
             doc["brokerId"] = broker_id
             doc["updatedAt"] = now
             return {"id": app_id, **doc}
+
+    def record_payment(self, app_id, payment_id, doc, now) -> dict:
+        """US-151: payments/{paymentId} + application.payment, as one step. Same payment
+        again: returns the stored record, writes nothing. Other payment already: AlreadyPaid."""
+        from .payments import AlreadyPaid
+        with self._lock:
+            app = self._apps.get(app_id)
+            if app is None:
+                raise NotFound(app_id)
+            paid = (app.get("payment") or {}).get("status") == "paid"
+            if paid and app["payment"].get("paymentId") == payment_id:
+                return {"id": payment_id, **self._payments[payment_id]}
+            if paid:
+                raise AlreadyPaid(f"Application {app_id} is already paid.")
+            self._payments[payment_id] = dict(doc)
+            app["payment"] = {"status": "paid", "paymentId": payment_id}
+            app["updatedAt"] = now
+            return {"id": payment_id, **doc}
+
+    def get_payment(self, payment_id: str) -> dict | None:
+        with self._lock:
+            doc = self._payments.get(payment_id)
+            return {"id": payment_id, **doc} if doc else None
 
     def record_chain_status(self, app_id, target, actor, actor_uid, reason, now,
                             chain_status, tx_hash) -> dict:
@@ -419,3 +445,34 @@ class FirestoreRepository:
                     "loanNote": note, "updatedAt": now}
 
         return _record(db.transaction())
+
+    def record_payment(self, app_id, payment_id, doc, now) -> dict:
+        """US-151, one transaction: payments/{paymentId} (create) + applications/{id}.payment.
+        Same payment again: returns the stored record, writes nothing. Another payment
+        already recorded: AlreadyPaid, nothing written."""
+        from .payments import AlreadyPaid
+        db, fs = self._db, self._fs
+        app_ref = db.collection("applications").document(app_id)
+        pay_ref = db.collection("payments").document(payment_id)
+
+        @fs.transactional
+        def _record(tx) -> dict:
+            snap = app_ref.get(transaction=tx)  # all reads before any write
+            pay_snap = pay_ref.get(transaction=tx)
+            if not snap.exists:
+                raise NotFound(app_id)
+            payment = snap.to_dict().get("payment") or {}
+            if payment.get("status") == "paid":
+                if payment.get("paymentId") == payment_id and pay_snap.exists:
+                    return {"id": payment_id, **pay_snap.to_dict()}
+                raise AlreadyPaid(f"Application {app_id} is already paid.")
+            tx.create(pay_ref, doc)
+            tx.update(app_ref, {"payment": {"status": "paid", "paymentId": payment_id},
+                                "updatedAt": now})
+            return {"id": payment_id, **doc}
+
+        return _record(db.transaction())
+
+    def get_payment(self, payment_id: str) -> dict | None:
+        snap = self._db.collection("payments").document(payment_id).get()
+        return {"id": snap.id, **snap.to_dict()} if snap.exists else None

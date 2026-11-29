@@ -118,6 +118,8 @@ underwriters get `role` set by the seed script.
 | `POST /applications/{id}/status` | per state machine | `{ "to": "<status>", "reason": "..." }`. **`underwriter_approved` also mints the loan note** (see below) | US-302, US-251, US-331 |
 | `POST /applications/{id}/broker` | underwriter | `{ "brokerId": "<broker uid>" }` → the updated application. Assigns or changes the broker; status unchanged. `400 bad_broker` if that UID is not a broker | US-304 |
 | `GET /applications/{id}/audit-check` | assigned broker, underwriter | Recompute the audit hash from Firestore and compare it with the chain → `matches` (see below). Writes nothing | US-332 |
+| `POST /applications/{id}/payments` | borrower (own) | Start the €95.00 fast-track appraisal fee: Stripe **test-mode** PaymentIntent → `paymentId`, `clientSecret`, `publishableKey`, `amount`, `currency` (see below). Writes nothing | US-151 |
+| `POST /applications/{id}/payments/{paymentId}/confirm` | borrower (own) | Backend checks the payment with Stripe; only if it succeeded it records `payments/{paymentId}` + `application.payment`. Repeating returns the same record | US-151 |
 | `POST /stress-test` | underwriter | Repayment and DTI of every open application at +0/+100/+200/+300 bps, from the calculation module (see below). Writes nothing | US-241 |
 
 ### Who may call what (US-312)
@@ -138,6 +140,7 @@ and project, via the Firebase Admin SDK), then reads the role from the `role` cl
 | `POST /applications/{id}/broker` | 401 | 403 `forbidden` | 403 `forbidden` | **200** · 404 unknown id · 400 `bad_broker` |
 | `GET /applications/{id}/audit-check` | 401 | 403 `forbidden` | **200** assigned · 404 others | **200** any |
 | `POST /stress-test` | 401 | 403 `forbidden` | 403 `forbidden` | **200** |
+| `POST /applications/{id}/payments` (and `…/{paymentId}/confirm`) | 401 | **201** (confirm: **200**) own · 404 others | 403 `forbidden` | 403 `forbidden` |
 | `applied` → `ai_deliberated` | — | — | — | — (system only, automatic, US-313) |
 
 - **404 instead of 403** for files you may not see is deliberate, so application IDs cannot be
@@ -282,6 +285,46 @@ with `LoanNote.getAuditHash(tokenId)`. It writes nothing.
 - `409 not_minted`: the application has no loan note (not approved yet, or declined).
 - `502 chain_unavailable`: the chain could not be read; nothing was changed, try again.
 
+### Fast-track appraisal fee (US-151, mobile M-06) — Stripe TEST MODE only
+
+Fee: **€95.00** (`amount: 9500` cents, `currency: "eur"`), one successful payment per application.
+Paying never changes the application status and is not part of the audit record.
+
+**1. Start** — `POST /applications/{id}/payments` (the borrower who owns the application, no body):
+
+```json
+{ "paymentId": "pi_3Q…", "clientSecret": "pi_3Q…_secret_…", "publishableKey": "pk_test_…",
+  "amount": 9500, "currency": "eur" }
+```
+
+The API creates a Stripe PaymentIntent (automatic payment methods, metadata `applicationId` +
+`borrowerId`) and writes **nothing**. Open Stripe's **PaymentSheet** with `clientSecret` and
+`publishableKey`. Test card: `4242 4242 4242 4242`, any future expiry, any CVC.
+
+**2. Confirm** — after PaymentSheet reports completion,
+`POST /applications/{id}/payments/{paymentId}/confirm` (no body). The backend **retrieves the
+PaymentIntent from Stripe** (the app's word is never trusted) and only if its status is
+`succeeded`, the amount is 9500 EUR cents and `metadata.applicationId` is this application, it
+writes in one transaction `payments/{paymentId}` and `applications/{id}.payment`, and returns:
+
+```json
+{ "paymentId": "pi_3Q…", "applicationId": "AL-2026-0122", "borrowerId": "…",
+  "amount": 9500, "currency": "eur", "stripePaymentIntentId": "pi_3Q…",
+  "status": "succeeded", "createdAt": "2026-11-29T18:40:00.123456Z" }
+```
+
+**Show "paid" only after confirm returns 200.** Confirming the same payment again returns the same
+record and writes nothing (safe to retry). `GET /applications/{id}` then has
+`"payment": {"status": "paid", "paymentId": "pi_3Q…"}`.
+
+| Error | When | What was written |
+|---|---|---|
+| `409 already_paid` | Start: application already paid. Confirm: a **different** payment is already recorded (logged for a manual refund in the Stripe dashboard) | nothing |
+| `409 payment_not_allowed` | Start: application is `declined` or `closed` | nothing |
+| `409 payment_not_confirmed` | Confirm: status not `succeeded` (e.g. `requires_payment_method`, `processing`, `canceled`), wrong amount/currency, payment for another application, or unknown `paymentId` | nothing |
+| `502 payment_provider_unavailable` | Stripe could not be reached / returned an error | nothing |
+| `503 payments_not_configured` | Server has no Stripe **test** keys (`STRIPE_SECRET_KEY` must start with `sk_test_`, `STRIPE_PUBLISHABLE_KEY` with `pk_test_`) | nothing |
+
 ### Portfolio stress test (US-241, web W-06)
 
 `POST /stress-test` (underwriter only, no body). For every application whose status is **not**
@@ -339,6 +382,9 @@ applications is shown.)
 | 400 | `bad_valuation` | `valuationId` unknown or not yours |
 | 400 | `bad_broker` | `brokerId` is not a user with role broker (US-304) |
 | 502 | `mint_failed` | Approval: the loan note could not be minted / audit hash not recorded. Status unchanged; retry |
+| 409 | `already_paid` / `payment_not_allowed` / `payment_not_confirmed` | Fast-track fee (US-151), see that section |
+| 502 | `payment_provider_unavailable` | Fee: Stripe could not be reached. Nothing written; retry (US-151) |
+| 503 | `payments_not_configured` | Fee: the server has no Stripe test keys (US-151) |
 | 502 | `chain_failed` | `funded`/`closed`: the loan note status could not be updated on-chain. Status unchanged; retry (US-323) |
 | 502 | `chain_unavailable` | Audit check: the on-chain hash could not be read. Nothing changed; retry (US-332) |
 

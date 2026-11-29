@@ -166,3 +166,30 @@ def test_record_chain_status_updates_only_the_chain_fields(repo):
         repo.record_chain_status(app["id"], Status.FUNDED, Actor.UNDERWRITER, "uw", None, now,
                                  "funded", "0x4")
     assert repo.get_application(app["id"])["loanNote"]["chainStatusTxHash"] == "0x3"
+
+
+def test_record_payment_one_transaction_idempotent_and_single(repo):
+    """US-151: payments/{id} + applications/{id}.payment together; the same payment again
+    writes nothing; a different payment on a paid application is refused."""
+    from app.payments import AlreadyPaid
+    app = _new_app(repo)
+    now = datetime.now(UTC)
+    doc = {"applicationId": app["id"], "borrowerId": "b1", "amount": 9500, "currency": "eur",
+           "stripePaymentIntentId": "pi_emu_1", "status": "succeeded", "createdAt": now}
+
+    out = repo.record_payment(app["id"], "pi_emu_1", doc, now)
+
+    assert out["id"] == "pi_emu_1"
+    stored = repo.get_payment("pi_emu_1")
+    assert {k: stored[k] for k in doc if k != "createdAt"} == \
+        {k: doc[k] for k in doc if k != "createdAt"}
+    app_doc = repo.get_application(app["id"])
+    assert app_doc["payment"] == {"status": "paid", "paymentId": "pi_emu_1"}
+    assert app_doc["status"] == "applied"  # paying never changes the status
+
+    again = repo.record_payment(app["id"], "pi_emu_1", {**doc, "amount": 1}, datetime.now(UTC))
+    assert again["amount"] == 9500  # stored record returned, nothing overwritten
+    with pytest.raises(AlreadyPaid):
+        repo.record_payment(app["id"], "pi_emu_2", {**doc, "stripePaymentIntentId": "pi_emu_2"},
+                            now)
+    assert repo.get_payment("pi_emu_2") is None

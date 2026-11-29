@@ -76,7 +76,7 @@ The document ID is the human reference, e.g. `AL-2026-0117` (matches the mock-up
 | `aiRecommendation` | map or null | API (US-313/414) | `decision`, `deliberationId` (= application ID), `completedAt`. Null while `applied`; set with the move to `ai_deliberated` (section 2.4) |
 | `decision` | map or null | API (US-251/252) | Latest underwriter decision: `outcome` (the status code), `reason` (null for approval), `by` (UID), `at`. Full history in `decisions` (section 2.5) |
 | `loanNote` | map or null | API (US-251/321/331) | Set only on `underwriter_approved`: `tokenId` (int), `txHash` (mint tx, `0x…`), `auditHash` (64 hex, SHA-256 of the audit record), `auditTxHash` (`0x…`), `chainStatus` (`minted` → `funded` → `closed`, follows the status, US-323), `chainStatusTxHash` (`0x…`, the last `setStatus` tx; absent while `minted`), `aprBps` (int, **final** rate from the `LoanMinted` event), `baseAprBps` (int), `greenDiscountBps` (int, 25 or 0; US-501) |
-| `payment` | map or null | API (US-151) | `status`, `paymentId` — S3 |
+| `payment` | map or null | API (US-151) | Set only after the backend confirmed a Stripe (test mode) payment: `status` (`paid`), `paymentId` (= the `payments/{paymentId}` document ID = Stripe PaymentIntent ID). One successful payment per application; never changes `status`; not in the audit record |
 | `createdAt`, `updatedAt` | timestamp | API | Server time |
 
 Allowed input values:
@@ -197,8 +197,10 @@ To verify a decision later, rebuild the record from Firestore, hash it and compa
   `where borrowerId == myUid`); staff read all. No client edits or deletes. The reference shown to the user is the document ID.
 - `reviews/{id}` (US-162): `borrowerId` (= own UID), `rating` (integer 1–5), `comment` (optional, ≤ 1000 chars),
   `createdAt` (`serverTimestamp()`). Borrower creates and reads own; staff (brokers + underwriters) read all. No edits or deletes.
-- `payments/{paymentId}` (US-151): `applicationId`, `borrowerId`, `amount`, `currency`, `stripePaymentIntentId`, `status`,
-  `createdAt`. Clients read only (borrower own, with `where borrowerId == myUid` for lists; underwriters all); only the
+- `payments/{paymentId}` (US-151): document ID = Stripe PaymentIntent ID. `applicationId`, `borrowerId`, `amount`
+  (int cents, `9500` = €95.00 fast-track appraisal fee), `currency` (`eur`), `stripePaymentIntentId`, `status`
+  (`succeeded`; only confirmed payments are stored), `createdAt` (when the backend confirmed it). Written in the same
+  transaction as `applications/{id}.payment`. Clients read only (borrower own, with `where borrowerId == myUid` for lists; underwriters all); only the
   backend writes, after Stripe (test mode) confirms.
 
 ## 3. Status codes (lifecycle from backlog section 2.2)

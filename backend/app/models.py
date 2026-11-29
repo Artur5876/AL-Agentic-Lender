@@ -200,6 +200,9 @@ class ApplicationOut(ApiModel):
     green_incentive: dict | None = Field(
         default=None, description="US-501/502, set at submission: qualifies, ber, discountBps,"
                                   " baseAprBps, aprBps (preview; the contract applies it).")
+    payment: dict | None = Field(
+        default=None, description="US-151, set after a confirmed Stripe payment: status "
+                                  "('paid'), paymentId.")
     loan_note: dict | None = Field(
         default=None, description="Set on approval: tokenId, txHash, auditHash, auditTxHash,"
                                   " chainStatus ('minted'), aprBps (final), baseAprBps,"
@@ -216,3 +219,29 @@ class ErrorBody(ApiModel):
 
 class ErrorResponse(ApiModel):
     error: ErrorBody
+
+
+# ---------- fast-track appraisal fee (US-151) ----------
+
+class PaymentStartOut(ApiModel):
+    """POST /applications/{id}/payments. Open Stripe PaymentSheet with clientSecret +
+    publishableKey. Nothing is stored yet."""
+
+    payment_id: str = Field(description="Stripe PaymentIntent ID (pi_...).")
+    client_secret: str
+    publishable_key: str
+    amount: int = Field(description="In cents: 9500 = EUR 95.00.")
+    currency: Literal["eur"]
+
+
+class PaymentOut(ApiModel):
+    """POST /applications/{id}/payments/{paymentId}/confirm: the stored payments/{paymentId}."""
+
+    payment_id: str
+    application_id: str
+    borrower_id: str
+    amount: int
+    currency: Literal["eur"]
+    stripe_payment_intent_id: str
+    status: Literal["succeeded"]
+    created_at: datetime
