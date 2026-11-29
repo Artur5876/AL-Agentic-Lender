@@ -8,6 +8,7 @@ COPY ai/common ./ai/common
 COPY ai/valuation ./ai/valuation
 COPY ai/llm ./ai/llm
 COPY ai/agents ./ai/agents
+COPY ai/research ./ai/research
 COPY ai/committee.py ./ai/committee.py
 ENV PYTHONPATH=/app/ai
 EXPOSE 8000
