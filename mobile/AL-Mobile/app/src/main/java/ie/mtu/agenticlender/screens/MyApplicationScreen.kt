@@ -12,7 +12,11 @@ import androidx.compose.ui.unit.dp
 import ie.mtu.agenticlender.application.DTI_EXPLANATION
 import ie.mtu.agenticlender.application.LTV_EXPLANATION
 import ie.mtu.agenticlender.application.BorrowerApplication
+import ie.mtu.agenticlender.application.GreenIncentive
 import ie.mtu.agenticlender.application.LoanNote
+import ie.mtu.agenticlender.application.aprDifferenceText
+import ie.mtu.agenticlender.application.greenExplanation
+import ie.mtu.agenticlender.application.greenHeadline
 import ie.mtu.agenticlender.application.PENDING_TEXT
 import ie.mtu.agenticlender.application.chainStatusLabel
 import ie.mtu.agenticlender.application.checkText
@@ -33,6 +37,7 @@ import ie.mtu.agenticlender.application.upcomingStatuses
 // - AL-7 US-131: LTV and DTI with a one-line explanation each, "Pending" until the AI committee is done
 // - AL-9 US-133: the digital loan note, shown once it has been minted
 // - AL-10 US-141: a button to message the broker or lending officer about this application
+// - AL-53 US-502: whether the home qualifies for the Green Mortgage, and the APR difference
 // The title is in the app's top bar (navigation/AppNavigation.kt), so it isn't repeated here.
 @Composable
 fun MyApplicationScreen(
@@ -103,6 +108,13 @@ private fun ApplicationDetails(application: BorrowerApplication, onMessageBroker
         }
     }
 
+    // AL-53: the Green Mortgage card (not shown for old applications that don't have it)
+    val greenIncentive = application.greenIncentive
+    if (greenIncentive != null) {
+        Spacer(modifier = Modifier.height(16.dp))
+        GreenIncentiveCard(greenIncentive)
+    }
+
     // AL-9: the loan note card only appears once the loan note has been minted
     val loanNote = application.loanNote
     if (loanNote != null) {
@@ -115,6 +127,41 @@ private fun ApplicationDetails(application: BorrowerApplication, onMessageBroker
 
     Spacer(modifier = Modifier.height(16.dp))
     MetricsCard(application)
+}
+
+// AL-53 US-502: Green Mortgage eligibility and the APR difference
+@Composable
+private fun GreenIncentiveCard(incentive: GreenIncentive) {
+    // Green-tinted card when the home qualifies, the normal card colour when it doesn't
+    val cardColours = if (incentive.qualifies) {
+        CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
+    } else {
+        CardDefaults.cardColors()
+    }
+
+    Card(modifier = Modifier.fillMaxWidth(), colors = cardColours) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = (if (incentive.qualifies) "🌱 " else "") + greenHeadline(incentive),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(greenExplanation(incentive), style = MaterialTheme.typography.bodySmall)
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text("Standard APR: ${formatApr(incentive.baseAprBps)}")
+            Text("Your APR: ${formatApr(incentive.aprBps)}", fontWeight = FontWeight.Bold)
+            Text("Difference: ${aprDifferenceText(incentive)}")
+
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                "This is a preview. The final rate is set when your loan note is minted.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
 }
 
 // AL-9 US-133: token ID, transaction hash, principal, APR, term and on-chain status

@@ -117,9 +117,19 @@ If the committee fails or returns an invalid result, nothing is written, the sta
 |---|---|---|
 | `agent` | string | `affordability`, `valuation`, `market_research`, `underwriting_strategist` |
 | `model` | string | Model name/version used by that agent (`stub-committee-0` for the stub) |
-| `output` | map | The agent's structured output. Figures are copied from the calculation module, never computed by an LLM |
+| `output` | map | The agent's structured output. Figures are copied from the calculation module, never computed by an LLM (market figures: see below) |
 | `reasoning` | string | The agent's explanation |
 | `timestamp` | string | ISO 8601, UTC, e.g. `2026-11-13T14:02:11.123456+00:00` |
+
+**`market_research` step (US-413).** `output.figures` has one entry per figure
+(`ecb_deposit_rate`, `irish_mortgage_rate`, `house_price_growth`): `label`, `value` (%),
+`source` (URL), `sourceTitle`, `published` (date shown by the search result, or the date a
+saved value was checked), `retrievedAt` (ISO time of the search, `null` for a saved value)
+and `fallback` (`true` = saved value from `ai/research/fallback.toml`, because search failed
+or the figure could not be checked in its snippet). `output.flags`: `rateAboveAssumption`,
+`hotMarket`, `usedFallback` (list of figure keys). Its verdict is `acceptable` or
+`caution`, never a decline. These figures come from web search (Serper, `AL_SERPER_API_KEY`)
+and are checked by code; the LLM only points to where a number is written.
 
 The AI lead may add extra step fields (e.g. `promptVersion`, `input`, `verdict` for US-415);
 the API stores them as given.

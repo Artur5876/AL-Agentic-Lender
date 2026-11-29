@@ -14,6 +14,8 @@ const money2 = (n?: number | null) => (n == null ? "—" : euro2.format(n));
 const pct = (n?: number | null) => (n == null ? "—" : `${(n * 100).toFixed(1)}%`);
 const signedPct = (n: number) => `${n > 0 ? "+" : ""}${(n * 100).toFixed(1)}%`;
 const times = (n?: number | null) => (n == null ? "—" : `${n.toFixed(2)}×`);
+// Basis points as a percentage: 390 -> 3.90%
+const bps = (n?: number | null) => (n == null ? "—" : `${(n / 100).toFixed(2)}%`);
 
 function Row({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
   return (
@@ -225,6 +227,30 @@ export default function LoanFile() {
                 </dl>
               </Card>
             </div>
+            {/* US-502: Green Mortgage eligibility and APR difference (preview from US-501) */}
+            {app.greenIncentive && (
+              <Card title="Green Mortgage incentive (US-501)">
+                <div className="mb-2">
+                  {app.greenIncentive.qualifies ? (
+                    <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700">Qualifies</span>
+                  ) : (
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">Not eligible</span>
+                  )}
+                </div>
+                <dl className="divide-y divide-slate-100">
+                  <Row label="BER" value={app.greenIncentive.ber ?? "—"} />
+                  <Row label="Standard APR" value={bps(app.greenIncentive.baseAprBps)} />
+                  <Row label="APR with incentive" value={bps(app.greenIncentive.aprBps)} bold />
+                  <Row
+                    label="Difference"
+                    value={app.greenIncentive.discountBps ? `−${bps(app.greenIncentive.discountBps)}` : "No change"}
+                  />
+                </dl>
+                <p className="mt-2 text-xs text-slate-400">
+                  BER A1–B3 gets 0.25% off. Preview only: the final rate is set on the loan note at mint.
+                </p>
+              </Card>
+            )}
             {(app.decision || app.loanNote) && (
               <Card title="Decision and loan note">
                 <dl className="divide-y divide-slate-100">
