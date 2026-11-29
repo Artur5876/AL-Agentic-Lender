@@ -201,6 +201,18 @@ Response `201`: the stored application (`id` like `AL-2026-0122`, `status: "appl
 `stressedDti`, `monthlyRepayment` and `checks` with `ltiOk`, `ltvOk`, `dtiOk`, `stressedDtiOk`.
 `lti` and the DTI values are `null` when income is 0).
 
+**Green Mortgage preview (US-501, shown by US-502 on M-04 / W-03):** the response also has
+`greenIncentive`, set from `property.ber`:
+
+```json
+"greenIncentive": { "qualifies": true, "ber": "B2", "discountBps": 25, "baseAprBps": 390, "aprBps": 365 }
+```
+
+BER **A1–B3** qualifies (25 bps off); C1 and worse get `qualifies: false`, `discountBps: 0`,
+`aprBps: 390`. It is a preview: the contract applies the same rule when the loan note is minted,
+and `loanNote.aprBps` is the final rate. `metrics` (LTI, LTV, DTI, repayment) are **not**
+recomputed with the discount.
+
 **After the response (US-313):** the API runs the AI committee in the background. When it
 finishes, the application moves to `ai_deliberated` (status history entry with `role: "system"`)
 and `aiRecommendation` is set to `{decision, deliberationId, completedAt}`. The full committee
@@ -219,7 +231,8 @@ changing the status. The response (and the Firestore document) then contains:
 "status": "underwriter_approved",
 "decision": { "outcome": "underwriter_approved", "reason": null, "by": "uw-rachel", "at": "…" },
 "loanNote": { "tokenId": 1, "txHash": "0x…", "auditHash": "3f2a…(64 hex)",
-              "auditTxHash": "0x…", "chainStatus": "minted" }
+              "auditTxHash": "0x…", "chainStatus": "minted",
+              "aprBps": 365, "baseAprBps": 390, "greenDiscountBps": 25 }
 ```
 
 Minting takes a few seconds: show a spinner on the button. If it fails the API returns

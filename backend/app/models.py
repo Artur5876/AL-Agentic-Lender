@@ -159,9 +159,13 @@ class ApplicationOut(ApiModel):
                                   " completedAt. Null while status is 'applied'.")
     decision: dict | None = Field(
         default=None, description="Latest underwriter decision: outcome, reason, by, at.")
+    green_incentive: dict | None = Field(
+        default=None, description="US-501/502, set at submission: qualifies, ber, discountBps,"
+                                  " baseAprBps, aprBps (preview; the contract applies it).")
     loan_note: dict | None = Field(
         default=None, description="Set on approval: tokenId, txHash, auditHash, auditTxHash,"
-                                  " chainStatus ('minted').")
+                                  " chainStatus ('minted'), aprBps (final), baseAprBps,"
+                                  " greenDiscountBps.")
     created_at: datetime
     updated_at: datetime
 

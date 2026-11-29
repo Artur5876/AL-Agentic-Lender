@@ -71,10 +71,11 @@ The document ID is the human reference, e.g. `AL-2026-0117` (matches the mock-up
 | `property` | map | client input | `county`, `floorAreaM2`, `bedrooms`, `propertyType`, `ber`, `askingPrice` |
 | `valuation` | map or null | API | Copy of the valuation used: `valuationId`, `estimate`, `low`, `high`, `modelVersion` |
 | `metrics` | map | API (US-410) | `lti`, `ltv`, `dti`, `stressedDti`, `monthlyRepayment`, and `checks` (`ltiOk`, `ltvOk`, `dtiOk`, `stressedDtiOk`). `lti`/`dti`/`stressedDti` are null when income is 0. Seed documents carry illustrative numbers marked `source: "seed-illustrative"` and no `checks` |
+| `greenIncentive` | map | API (US-501), at submission | Green Mortgage preview for US-502: `qualifies` (bool, BER A1–B3), `ber`, `discountBps` (25 or 0), `baseAprBps` (390), `aprBps` (365 or 390). The contract applies the same rule at mint; `metrics` are **not** recomputed with the discount. Not part of the audit record |
 | `riskTier` | string or null | open decision | `low`, `medium`, `high`. Who sets it is not in the backlog — see section 5 |
 | `aiRecommendation` | map or null | API (US-313/414) | `decision`, `deliberationId` (= application ID), `completedAt`. Null while `applied`; set with the move to `ai_deliberated` (section 2.4) |
 | `decision` | map or null | API (US-251/252) | Latest underwriter decision: `outcome` (the status code), `reason` (null for approval), `by` (UID), `at`. Full history in `decisions` (section 2.5) |
-| `loanNote` | map or null | API (US-251/321/331) | Set only on `underwriter_approved`: `tokenId` (int), `txHash` (mint tx, `0x…`), `auditHash` (64 hex, SHA-256 of the audit record), `auditTxHash` (`0x…`), `chainStatus` (`minted`) |
+| `loanNote` | map or null | API (US-251/321/331) | Set only on `underwriter_approved`: `tokenId` (int), `txHash` (mint tx, `0x…`), `auditHash` (64 hex, SHA-256 of the audit record), `auditTxHash` (`0x…`), `chainStatus` (`minted`), `aprBps` (int, **final** rate from the `LoanMinted` event), `baseAprBps` (int), `greenDiscountBps` (int, 25 or 0; US-501) |
 | `payment` | map or null | API (US-151) | `status`, `paymentId` — S3 |
 | `createdAt`, `updatedAt` | timestamp | API | Server time |
 
@@ -165,7 +166,8 @@ One document per underwriter decision (`underwriter_approved`, `conditionally_ap
 2. hashes it: `auditHash = SHA-256(canonical_json(record))` (`backend/app/audit.py`: sorted keys,
    compact, UTF-8, datetimes ISO 8601 UTC),
 3. mints `LoanNote` to the bank's address with `principalCents = loanAmount × 100`,
-   `aprBps = 390` (config), `termYears`, `borrowerRef = SHA-256(borrowerId + secret salt)`,
+   `baseAprBps = 390` (config), `termYears`, `borrowerRef = SHA-256(borrowerId + secret salt)`,
+   `berIndex` (0 = A1 … 14 = G); the contract takes 25 bps off for B3 or better (US-501),
 4. calls `recordAudit(tokenId, auditHash)`,
 5. then writes the status, `decision`, `loanNote` and `decisions/{id}` in one transaction.
 

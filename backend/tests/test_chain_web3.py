@@ -11,6 +11,7 @@ import pytest
 
 from app.audit import audit_hash
 from app.chain import ChainError, Web3Chain, borrower_ref
+from app.green import ber_index
 
 pytestmark = pytest.mark.skipif(os.environ.get("AL_TEST_CHAIN") != "1",
                                 reason="needs a local chain with LoanNote deployed")
@@ -23,8 +24,10 @@ def chain():
 
 
 def test_mint_record_and_read_audit_hash(chain):
-    minted = chain.mint_loan(33_500_000, 390, 30, borrower_ref("borrower-aoife", "test-salt"))
+    minted = chain.mint_loan(33_500_000, 390, 30, borrower_ref("borrower-aoife", "test-salt"),
+                             ber_index("C1"))
     assert minted["tokenId"] >= 1 and minted["txHash"].startswith("0x")
+    assert minted["aprBps"] == 390  # C1: no green discount
     h = audit_hash({"applicationId": "AL-TEST", "n": minted["tokenId"]})
     audit = chain.record_audit(minted["tokenId"], h)
     assert audit["txHash"].startswith("0x") and audit["txHash"] != minted["txHash"]
@@ -36,6 +39,15 @@ def test_mint_record_and_read_audit_hash(chain):
     assert chain.get_audit_hash(minted["tokenId"]) == h
 
 
+def test_green_discount_is_applied_by_the_contract(chain):
+    """US-501: the final rate comes from the LoanMinted event of the real contract."""
+    ref = borrower_ref("borrower-aoife", "test-salt")
+    assert chain.mint_loan(1, 390, 30, ref, ber_index("B3"))["aprBps"] == 365
+    assert chain.mint_loan(1, 390, 30, ref, ber_index("G"))["aprBps"] == 390
+    with pytest.raises(ChainError):  # berIndex 15: InvalidLoanTerms revert
+        chain.mint_loan(1, 390, 30, ref, 15)
+
+
 def test_unknown_token_raises_chain_error(chain):
     with pytest.raises(ChainError):
         chain.record_audit(999_999, "ab" * 32)
@@ -44,4 +56,4 @@ def test_unknown_token_raises_chain_error(chain):
 def test_missing_deployment_file_raises_chain_error():
     bad = Web3Chain("http://127.0.0.1:8545", "/nonexistent/local.json")
     with pytest.raises(ChainError, match="deploy:local"):
-        bad.mint_loan(1, 390, 30, b"\x01" * 32)
+        bad.mint_loan(1, 390, 30, b"\x01" * 32, 0)

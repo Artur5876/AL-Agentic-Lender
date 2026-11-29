@@ -20,6 +20,7 @@ from .chain import ChainClient, make_chain
 from .config import Settings, get_settings
 from .decisions import UNDERWRITER_DECISIONS, MintFailed, apply_decision
 from .deliberation import Committee, default_committee, deliberate
+from .green import green_incentive
 from .lifecycle import (
     LABELS,
     Actor,
@@ -200,6 +201,9 @@ def create_app(settings: Settings | None = None, repo: Repository | None = None,
                          else settings.default_broker_uid),
         }
         data["metrics"] = integrations.compute_metrics(data)
+        # US-501/502: preview of the green rate; the contract applies it at mint. The metrics
+        # above are NOT recomputed with the discount.
+        data["greenIncentive"] = green_incentive(body.property.ber, settings.default_apr_bps)
         doc = repo.create_application(data, user.uid, _now())
         # US-313: AI committee runs after the response is sent; status is still "applied" here.
         background.add_task(deliberate, doc["id"], repo, committee)

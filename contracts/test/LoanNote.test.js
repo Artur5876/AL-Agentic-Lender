@@ -4,7 +4,8 @@ const { ethers } = require("hardhat");
 
 // Synthetic test data only. borrowerRef is a hash, never personal data.
 const REF = ethers.sha256(ethers.toUtf8Bytes("borrower-aoife" + "test-salt"));
-const LOAN = { principalCents: 33_500_000n, aprBps: 390, termYears: 30 };
+const C3 = 8; // berIndex of a BER that does not qualify for the green discount (US-501)
+const LOAN = { principalCents: 33_500_000n, aprBps: 390, termYears: 30, berIndex: C3 };
 const MINTED = 0n; // LoanStatus.Minted
 
 describe("LoanNote", function () {
@@ -19,7 +20,8 @@ describe("LoanNote", function () {
   });
 
   const mint = (signer = minter, l = LOAN, ref = REF) =>
-    note.connect(signer).mint(bank.address, l.principalCents, l.aprBps, l.termYears, ref);
+    note.connect(signer).mint(bank.address, l.principalCents, l.aprBps, l.termYears, ref,
+      l.berIndex ?? C3);
 
   describe("deployment", function () {
     it("has name, symbol and the admin role", async function () {
@@ -55,13 +57,13 @@ describe("LoanNote", function () {
         .to.emit(note, "LoanMinted")
         .withArgs(1n, bank.address, REF, LOAN.principalCents, LOAN.aprBps, LOAN.termYears);
       expect(await note.connect(minter).mint.staticCall(
-        bank.address, 1n, 400, 25, REF)).to.equal(2n);
+        bank.address, 1n, 400, 25, REF, C3)).to.equal(2n);
       await mint();
       expect(await note.ownerOf(2)).to.equal(bank.address);
     });
 
     it("stores the maximum values without overflow", async function () {
-      const max = { principalCents: ethers.MaxUint256, aprBps: 65535, termYears: 255 };
+      const max = { principalCents: ethers.MaxUint256, aprBps: 65535, termYears: 255, berIndex: 14 };
       await mint(minter, max);
       const loan = await note.getLoan(1);
       expect(loan.principalCents).to.equal(ethers.MaxUint256);
