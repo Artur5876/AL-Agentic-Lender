@@ -14,7 +14,13 @@ object Routes {
     const val MY_APPLICATION = "myApplication"
     const val SUPPORT_REQUEST = "supportRequest"
     const val REVIEW = "review"
+    // AL-10 US-141: {applicationId} is filled in with the real ID, e.g. "messages/AL-2026-0117"
+    const val MESSAGES = "messages/{applicationId}"
 }
+
+// Builds the route to open one application's messages, e.g. "messages/AL-2026-0117"
+fun messagesRoute(applicationId: String): String = "messages/$applicationId"
+
 
 // One tab in the bottom bar: which screen it opens and its short name
 data class BottomTab(val route: String, val label: String)
@@ -36,6 +42,7 @@ fun screenTitle(route: String?): String {
         Routes.MY_APPLICATION -> "My Application"
         Routes.SUPPORT_REQUEST -> "Get help"
         Routes.REVIEW -> "Rate our service"
+        Routes.MESSAGES -> "Messages"
         else -> "Agentic Lender"
     }
 }
@@ -46,7 +53,7 @@ fun showsBars(route: String?): Boolean {
 }
 
 // Tab screens don't need a back arrow (you switch with the bottom bar).
-// Other screens (Loan Application, Rate our service) get one.
+// Other screens (Loan Application, Rate our service, Messages) get one.
 fun showsBackArrow(route: String?): Boolean {
     return BOTTOM_TABS.none { it.route == route }
 }

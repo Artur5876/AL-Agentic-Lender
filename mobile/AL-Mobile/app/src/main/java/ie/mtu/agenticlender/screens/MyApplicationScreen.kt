@@ -32,9 +32,13 @@ import ie.mtu.agenticlender.application.upcomingStatuses
 // - AL-8 US-132: the application's lifecycle state, with a timeline and timestamps, updating live
 // - AL-7 US-131: LTV and DTI with a one-line explanation each, "Pending" until the AI committee is done
 // - AL-9 US-133: the digital loan note, shown once it has been minted
+// - AL-10 US-141: a button to message the broker or lending officer about this application
 // The title is in the app's top bar (navigation/AppNavigation.kt), so it isn't repeated here.
 @Composable
-fun MyApplicationScreen() {
+fun MyApplicationScreen(
+    // AL-10 US-141: opens the chat for an application. Empty by default so old calls still work.
+    onMessageBroker: (String) -> Unit = {}
+) {
     var application by remember { mutableStateOf<BorrowerApplication?>(null) }
     var loading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf("") }
@@ -68,14 +72,14 @@ fun MyApplicationScreen() {
             loading -> CircularProgressIndicator()
             errorMessage.isNotEmpty() -> Text(errorMessage, color = MaterialTheme.colorScheme.error)
             current == null -> Text("You haven't submitted an application yet.")
-            else -> ApplicationDetails(current)
+            else -> ApplicationDetails(current, onMessageBroker)
         }
     }
 }
 
 // Everything shown once the application has loaded
 @Composable
-private fun ApplicationDetails(application: BorrowerApplication) {
+private fun ApplicationDetails(application: BorrowerApplication, onMessageBroker: (String) -> Unit) {
     // Current status and what happens next
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -87,6 +91,15 @@ private fun ApplicationDetails(application: BorrowerApplication) {
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(nextStepText(application.status))
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // AL-10 US-141: chat with the broker or lending officer about this application
+            OutlinedButton(
+                onClick = { onMessageBroker(application.reference) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Message my broker")
+            }
         }
     }
 

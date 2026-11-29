@@ -30,11 +30,14 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import com.google.firebase.auth.FirebaseAuth
 import ie.mtu.agenticlender.api.ValuationDraft
 import ie.mtu.agenticlender.screens.BorrowingEstimateScreen
 import ie.mtu.agenticlender.screens.LoanApplicationScreen
 import ie.mtu.agenticlender.screens.LoginScreen
+import ie.mtu.agenticlender.screens.MessagesScreen
 import ie.mtu.agenticlender.screens.MyApplicationScreen
 import ie.mtu.agenticlender.screens.PropertyCheckerScreen
 import ie.mtu.agenticlender.screens.RegisterScreen
@@ -144,7 +147,23 @@ fun AppNavigation() {
             // My application tab: AL-8 US-132 timeline, AL-7 US-131 LTV and DTI, AL-9 US-133 loan note
             composable(Routes.MY_APPLICATION) {
 
-                MyApplicationScreen()
+                MyApplicationScreen(
+                    // AL-10 US-141: open the chat for this application
+                    onMessageBroker = { applicationId ->
+                        navController.navigate(messagesRoute(applicationId))
+                    }
+                )
+            }
+
+            // AL-10 US-141 Message my assigned broker or lending officer.
+            // The application ID comes from the route, e.g. "messages/AL-2026-0117".
+            composable(
+                route = Routes.MESSAGES,
+                arguments = listOf(navArgument("applicationId") { type = NavType.StringType })
+            ) { entry ->
+
+                val applicationId = entry.arguments?.getString("applicationId") ?: ""
+                MessagesScreen(applicationId = applicationId)
             }
 
             // Help tab: AL-12 US-161 Submit a support request
