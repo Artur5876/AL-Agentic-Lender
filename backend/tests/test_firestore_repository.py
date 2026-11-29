@@ -86,3 +86,58 @@ def test_record_decision_writes_application_and_decision_doc(repo):
         repo.record_decision(app["id"], Status.UNDERWRITER_APPROVED, Actor.UNDERWRITER, "uw",
                              None, now, decision, doc, note)
     assert len(repo.list_decisions(app["id"])) == 1
+
+
+def test_assign_broker_updates_application_and_decision_copies(repo):
+    """US-304: one transaction (with a query) updates brokerId on the app and its decisions."""
+    from app.lifecycle import Actor, Status
+    from app.repository import NotFound
+    app = _new_app(repo)
+    now = datetime.now(UTC)
+    repo.change_status(app["id"], Status.AI_DELIBERATED, Actor.SYSTEM, "system", None, now)
+    decision = {"outcome": "declined", "reason": "LTV", "by": "uw", "at": now}
+    repo.record_decision(app["id"], Status.DECLINED, Actor.UNDERWRITER, "uw", "LTV", now,
+                         decision, {"applicationId": app["id"], "brokerId": "broker-ciaran",
+                                    **decision}, None)
+    repo._db.document("users/broker-orla").set({"uid": "broker-orla", "role": "broker"})
+
+    out = repo.assign_broker(app["id"], "broker-orla", now)
+
+    assert out["brokerId"] == "broker-orla" and out["status"] == "declined"
+    assert repo.get_application(app["id"])["brokerId"] == "broker-orla"
+    assert [d["brokerId"] for d in repo.list_decisions(app["id"])] == ["broker-orla"]
+    assert repo.get_user("broker-orla")["role"] == "broker"
+    assert repo.get_user("nobody") is None
+    with pytest.raises(NotFound):
+        repo.assign_broker("AL-2026-9999", "broker-orla", now)
+
+
+def test_audit_check_matches_after_firestore_round_trip(repo):
+    """US-332: approve through the API with FirestoreRepository, read everything back from
+    the emulator, and the recomputed hash still equals the one stored at approval (catches
+    timestamp-precision or float/int changes on the way through Firestore)."""
+    from fastapi.testclient import TestClient
+    from test_mint_on_approval import APPLICATION, BORROWER, UNDERWRITER
+
+    from app.audit import audit_hash
+    from app.chain import FakeChain
+    from app.config import Settings
+    from app.decisions import build_audit_record
+    from app.main import create_app
+
+    settings = Settings(repository="firestore", auth_mode="dev",
+                        default_broker_uid="broker-ciaran", borrower_ref_salt="test-salt")
+    client = TestClient(create_app(settings, repo, chain=FakeChain()))
+    app_id = client.post("/applications", json=APPLICATION, headers=BORROWER).json()["id"]
+    r = client.post(f"/applications/{app_id}/status", json={"to": "underwriter_approved"},
+                    headers=UNDERWRITER)
+    assert r.status_code == 200, r.text
+
+    stored = repo.get_application(app_id)  # fresh read from the emulator
+    memo = repo.get_deliberation(app_id)["creditMemo"]
+    assert audit_hash(build_audit_record(stored, stored["decision"], memo)) == \
+        stored["loanNote"]["auditHash"]
+
+    body = client.get(f"/applications/{app_id}/audit-check", headers=UNDERWRITER).json()
+    assert body["matches"] is True
+    assert body["recomputedHash"] == body["storedHash"] == stored["loanNote"]["auditHash"]

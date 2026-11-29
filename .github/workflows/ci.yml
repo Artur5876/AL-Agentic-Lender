@@ -57,6 +57,36 @@ jobs:
       - run: npm ci
       - run: npm run test:rules
 
+  contracts:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: contracts/package-lock.json
+      - run: npm ci
+      - run: npm test   # hardhat test on the in-process Hardhat network, no node needed
+
+  mobile:
+    runs-on: ubuntu-latest   # Android SDK is preinstalled on GitHub's Ubuntu runners
+    defaults:
+      run:
+        working-directory: mobile/AL-Mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"   # AGP 9 needs JDK 17+ to run; the app itself targets Java 11
+          cache: gradle
+      # gradlew is committed without the executable bit, so call it through bash.
+      - run: bash ./gradlew testDebugUnitTest --no-daemon
+
   web:
     runs-on: ubuntu-latest
     defaults:

@@ -1,4 +1,6 @@
 """Underwriter decisions (US-251/252 backend side) and minting on approval (US-321, US-331).
+US-501: the mint passes the base APR and the property's BER; the contract applies the green
+discount and the final rate (from the LoanMinted event) is stored in loanNote.aprBps.
 
 Order for an approval (target underwriter_approved):
  1. check the state machine first (nothing touches the chain if the move is not allowed),
@@ -20,6 +22,7 @@ from .audit import audit_hash
 from .auth import CurrentUser
 from .chain import ChainClient, ChainError, borrower_ref
 from .config import Settings
+from .green import ber_index
 from .lifecycle import Status, check_transition
 from .repository import Repository
 
@@ -72,9 +75,11 @@ def apply_decision(application: dict, target: Status, user: CurrentUser, reason:
         salt = settings.borrower_ref_salt.get_secret_value() if settings.borrower_ref_salt else ""
         fin = application["financials"]
         try:
+            # US-501: base rate + BER; the contract applies the green discount itself.
             minted = chain.mint_loan(principal_cents(fin["loanAmount"]), settings.default_apr_bps,
                                      int(fin["termYears"]),
-                                     borrower_ref(application["borrowerId"], salt))
+                                     borrower_ref(application["borrowerId"], salt),
+                                     ber_index(application["property"]["ber"]))
         except ChainError as exc:
             log.error("Mint failed for application %s: %s", app_id, exc)
             raise MintFailed(f"The loan note could not be minted: {exc}") from exc
@@ -87,7 +92,10 @@ def apply_decision(application: dict, target: Status, user: CurrentUser, reason:
                       "orphaned on-chain: %s", app_id, minted["tokenId"], minted["txHash"], exc)
             raise MintFailed(f"The audit hash could not be recorded: {exc}") from exc
         loan_note = {"tokenId": minted["tokenId"], "txHash": minted["txHash"],
-                     "auditHash": hash_hex, "auditTxHash": audit_tx, "chainStatus": "minted"}
+                     "auditHash": hash_hex, "auditTxHash": audit_tx, "chainStatus": "minted",
+                     # US-501: final rate read from the LoanMinted event, and its parts.
+                     "aprBps": minted["aprBps"], "baseAprBps": settings.default_apr_bps,
+                     "greenDiscountBps": settings.default_apr_bps - minted["aprBps"]}
 
     decision_doc = {"applicationId": app_id, "brokerId": application.get("brokerId"),
                     **decision, "auditHash": hash_hex, "auditTxHash": audit_tx}

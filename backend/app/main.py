@@ -14,11 +14,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from . import integrations
+from .audit_check import ChainUnavailable, NotMinted, check_audit
 from .auth import CurrentUser, can_read_application, get_current_user, require_role
 from .chain import ChainClient, make_chain
 from .config import Settings, get_settings
 from .decisions import UNDERWRITER_DECISIONS, MintFailed, apply_decision
 from .deliberation import Committee, default_committee, deliberate
+from .green import green_incentive
 from .lifecycle import (
     LABELS,
     Actor,
@@ -33,6 +35,8 @@ from .models import (
     AffordabilityRequest,
     ApplicationCreate,
     ApplicationOut,
+    AuditCheckOut,
+    BrokerAssignment,
     ErrorResponse,
     PropertySpec,
     StatusChange,
@@ -120,9 +124,27 @@ def create_app(settings: Settings | None = None, repo: Repository | None = None,
     async def _mint_failed(_: Request, exc: MintFailed):
         return _error(502, exc.code, str(exc))
 
+    @app.exception_handler(NotMinted)
+    async def _not_minted(_: Request, exc: NotMinted):
+        return _error(409, exc.code, str(exc))
+
+    @app.exception_handler(ChainUnavailable)
+    async def _chain_unavailable(_: Request, exc: ChainUnavailable):
+        return _error(502, exc.code, str(exc))
+
     @app.exception_handler(NotFound)
     async def _not_found(_: Request, exc: NotFound):
         return _error(404, "not_found", f"No application '{exc}'.")
+
+    def _require_broker(uid: str) -> str:
+        """US-304: brokerId must be an existing user whose users/{uid}.role is "broker".
+        Only the Admin SDK (seed / admin script) can write that role; the rules let a
+        client create its own profile only as "borrower" and never change the role."""
+        user = repo.get_user(uid)
+        if user is None or user.get("role") != Actor.BROKER.value:
+            raise HTTPException(400, {"code": "bad_broker",
+                                      "message": f"'{uid}' is not a broker."})
+        return uid
 
     # ----- endpoints -----
     @app.get("/health", tags=["system"])
@@ -162,7 +184,7 @@ def create_app(settings: Settings | None = None, repo: Repository | None = None,
         background: BackgroundTasks,
         user: CurrentUser = Depends(require_role(Actor.BORROWER)),
     ):
-        data = body.model_dump(by_alias=True, exclude={"valuation_id"})
+        data = body.model_dump(by_alias=True, exclude={"valuation_id", "broker_id"})
         data["valuation"] = None
         if body.valuation_id:
             v = repo.get_valuation(body.valuation_id)
@@ -174,9 +196,14 @@ def create_app(settings: Settings | None = None, repo: Repository | None = None,
         data |= {
             "borrowerId": user.uid,
             "borrowerName": user.name or user.email or user.uid,
-            "brokerId": settings.default_broker_uid,
+            # US-304: chosen broker if given (must be a broker), else the config default.
+            "brokerId": (_require_broker(body.broker_id) if body.broker_id
+                         else settings.default_broker_uid),
         }
         data["metrics"] = integrations.compute_metrics(data)
+        # US-501/502: preview of the green rate; the contract applies it at mint. The metrics
+        # above are NOT recomputed with the discount.
+        data["greenIncentive"] = green_incentive(body.property.ber, settings.default_apr_bps)
         doc = repo.create_application(data, user.uid, _now())
         # US-313: AI committee runs after the response is sent; status is still "applied" here.
         background.add_task(deliberate, doc["id"], repo, committee)
@@ -208,6 +235,30 @@ def create_app(settings: Settings | None = None, repo: Repository | None = None,
             updated = repo.change_status(app_id, body.to, user.role, user.uid, body.reason,
                                          _now())
         return _to_out(updated)
+
+    @app.post("/applications/{app_id}/broker", response_model=ApplicationOut,
+              tags=["applications"], responses=ERRORS,
+              summary="Underwriter assigns or changes the application's broker (US-304)")
+    def assign_broker(app_id: str, body: BrokerAssignment,
+                      user: CurrentUser = Depends(require_role(Actor.UNDERWRITER))):
+        if repo.get_application(app_id) is None:
+            raise NotFound(app_id)
+        broker_id = _require_broker(body.broker_id)
+        updated = repo.assign_broker(app_id, broker_id, _now())
+        log.info("Application %s assigned to broker %s by %s", app_id, broker_id, user.uid)
+        return _to_out(updated)
+
+    @app.get("/applications/{app_id}/audit-check", response_model=AuditCheckOut,
+             tags=["applications"], responses=ERRORS,
+             summary="Recompute the audit hash from Firestore and compare it with the "
+                     "chain (US-332). Writes nothing")
+    def audit_check(app_id: str,
+                    user: CurrentUser = Depends(require_role(Actor.BROKER, Actor.UNDERWRITER))):
+        doc = repo.get_application(app_id)
+        # Same rule as GET /applications/{id}: a broker who is not assigned gets 404.
+        if doc is None or not can_read_application(user, doc):
+            raise NotFound(app_id)
+        return AuditCheckOut.model_validate(check_audit(doc, repo, chain, _now()))
 
     return app
 

@@ -1,4 +1,4 @@
-"""Talking to the LoanNote contract (US-321, US-331; used when an underwriter approves).
+"""Talking to the LoanNote contract (US-321, US-331, US-501; used when an underwriter approves).
 
 ChainClient is the small interface the API needs. Two implementations:
 - Web3Chain: the real contract on the local anvil chain (address + ABI from
@@ -16,6 +16,10 @@ import logging
 import threading
 from pathlib import Path
 from typing import Protocol
+
+from .green import BER_ORDER, GREEN_DISCOUNT_BPS, GREEN_MAX_BER_INDEX
+
+MAX_BER_INDEX = len(BER_ORDER) - 1
 
 log = logging.getLogger("al.chain")
 
@@ -45,9 +49,10 @@ def _hash_to_bytes32(audit_hash_hex: str) -> bytes:
 class ChainClient(Protocol):
     bank_address: str
 
-    def mint_loan(self, principal_cents: int, apr_bps: int, term_years: int,
-                  borrower_ref: bytes) -> dict:
-        """Mint to the bank's address. Returns {"tokenId": int, "txHash": "0x..."}."""
+    def mint_loan(self, principal_cents: int, base_apr_bps: int, term_years: int,
+                  borrower_ref: bytes, ber_index: int) -> dict:
+        """Mint to the bank's address. The contract applies the green discount (US-501).
+        Returns {"tokenId": int, "txHash": "0x...", "aprBps": final rate from LoanMinted}."""
         ...
 
     def record_audit(self, token_id: int, audit_hash_hex: str) -> dict:
@@ -75,15 +80,24 @@ class FakeChain:
         self._tx += 1
         return "0x" + hashlib.sha256(f"fake-tx-{self._tx}".encode()).hexdigest()
 
-    def mint_loan(self, principal_cents, apr_bps, term_years, borrower_ref) -> dict:
+    def mint_loan(self, principal_cents, base_apr_bps, term_years, borrower_ref,
+                  ber_index) -> dict:
         if self.fail_on == "mint":
             raise ChainError("FakeChain: mint failed (test).")
+        # Same checks and green discount as LoanNote.mint (US-501).
+        if not 0 <= ber_index <= MAX_BER_INDEX:
+            raise ChainError("FakeChain: InvalidLoanTerms (berIndex).")
+        green = ber_index <= GREEN_MAX_BER_INDEX
+        apr_bps = base_apr_bps - GREEN_DISCOUNT_BPS if green else base_apr_bps
+        if apr_bps <= 0:
+            raise ChainError("FakeChain: InvalidLoanTerms (APR would be 0 or below).")
         with self._lock:
             token_id = len(self.loans) + 1
             self.loans[token_id] = {"to": self.bank_address, "principalCents": principal_cents,
-                                    "aprBps": apr_bps, "termYears": term_years,
+                                    "aprBps": apr_bps, "baseAprBps": base_apr_bps,
+                                    "berIndex": ber_index, "termYears": term_years,
                                     "borrowerRef": borrower_ref}
-            return {"tokenId": token_id, "txHash": self._tx_hash()}
+            return {"tokenId": token_id, "txHash": self._tx_hash(), "aprBps": apr_bps}
 
     def record_audit(self, token_id, audit_hash_hex) -> dict:
         if self.fail_on == "audit":
@@ -178,15 +192,19 @@ class Web3Chain:
     def _hex(b) -> str:
         return "0x" + bytes(b).hex()
 
-    def mint_loan(self, principal_cents, apr_bps, term_years, borrower_ref) -> dict:
+    def mint_loan(self, principal_cents, base_apr_bps, term_years, borrower_ref,
+                  ber_index) -> dict:
         self._connect()
         receipt = self._send(self._contract.functions.mint(
-            self.bank_address, principal_cents, apr_bps, term_years, borrower_ref))
+            self.bank_address, principal_cents, base_apr_bps, term_years, borrower_ref,
+            ber_index))
         events = self._contract.events.LoanMinted().process_receipt(receipt)
         if not events:
             raise ChainError("Mint succeeded but no LoanMinted event was found.")
-        return {"tokenId": int(events[0]["args"]["tokenId"]),
-                "txHash": self._hex(receipt["transactionHash"])}
+        args = events[0]["args"]
+        return {"tokenId": int(args["tokenId"]),
+                "txHash": self._hex(receipt["transactionHash"]),
+                "aprBps": int(args["aprBps"])}  # final rate, after any green discount
 
     def record_audit(self, token_id, audit_hash_hex) -> dict:
         self._connect()

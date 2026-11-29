@@ -4,6 +4,23 @@
 # Google OAuth secrets
 client_secret_*.json
 
+# Firebase / Google service-account keys and client configs (US-603). Never commit these.
+*-firebase-adminsdk-*.json
+serviceAccount*.json
+service-account*.json
+service_account*.json
+google-services.json
+GoogleService-Info.plist
+
+# Private keys and wallet keystores (US-603)
+*.pem
+*.key
+keystore/
+
+# Python bytecode (test runs create it everywhere)
+__pycache__/
+*.py[cod]
+
 # Node.js dependencies
 node_modules/
 
@@ -45,6 +62,7 @@ celerybeat.pid
 
 # Environments
 .env.*
+!.env.example
 .env
 .envrc
 .venv

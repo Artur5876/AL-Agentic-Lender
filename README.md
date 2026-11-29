@@ -20,11 +20,21 @@ blockchain. Not a real lending service. Plan and story IDs: `AL_Product_Backlog_
 
 ### Option A — everything with Docker (US-341)
 
+Needs only Docker (with Compose v2) and git. From a clean clone:
+
 ```bash
+cp .env.example .env          # first time only; placeholders are fine for local use
 docker compose up --build
 ```
 
+This starts the Firebase emulators, a local anvil chain, a one-shot `deploy` container that
+deploys the LoanNote contract (writes `contracts/deployments/local.json`, then exits), and the API
+once the deploy has finished. anvil keeps no state, so every `up` is a fresh chain and a fresh deploy.
+
 Emulator UI http://localhost:4000 · API docs http://localhost:8000/docs · chain http://localhost:8545
+
+Check it worked: `docker compose ps -a` shows `deploy` as `Exited (0)` and the others running;
+`curl localhost:8000/health` returns `{"status":"ok",...}`. Stop with `docker compose down`.
 
 ### Option B — without Docker
 
@@ -78,9 +88,12 @@ Creates fictional users (password `al-demo-pass`, emulator only) and the 7 appli
 cd backend && pytest -q            # state machine + API (no Firebase needed)
 cd ai && pytest -q                 # calculation module, PPR cleaning, synthetic data, model
 cd firebase && npm run test:rules  # security rules against the Firestore emulator (needs Java 21+)
+cd contracts && npm test           # LoanNote contract on the in-process Hardhat network (no node needed)
+cd mobile/AL-Mobile && bash ./gradlew testDebugUnitTest   # mobile unit tests (JDK 17+, Android SDK)
 ```
 
-Run each from its own folder: the import paths are set in that folder's `pyproject.toml`.
+Run each from its own folder: the Python import paths are set in that folder's `pyproject.toml`.
+For the mobile tests, set `ANDROID_HOME` (e.g. `~/Android/Sdk`) or open the project once in Android Studio.
 GitHub Actions runs all of them, plus the web build, on every pull request (`.github/workflows/ci.yml`).
 
 ## Rules for everyone

@@ -116,6 +116,8 @@ underwriters get `role` set by the seed script.
 | `POST /applications` | borrower | Submit an application → status `applied`; the AI committee then runs in the background and moves it to `ai_deliberated` | US-112, US-313 |
 | `GET /applications/{id}` | owner, assigned broker, underwriter | Read one application (404 if not yours) | US-311 |
 | `POST /applications/{id}/status` | per state machine | `{ "to": "<status>", "reason": "..." }`. **`underwriter_approved` also mints the loan note** (see below) | US-302, US-251, US-331 |
+| `POST /applications/{id}/broker` | underwriter | `{ "brokerId": "<broker uid>" }` → the updated application. Assigns or changes the broker; status unchanged. `400 bad_broker` if that UID is not a broker | US-304 |
+| `GET /applications/{id}/audit-check` | assigned broker, underwriter | Recompute the audit hash from Firestore and compare it with the chain → `matches` (see below). Writes nothing | US-332 |
 
 ### Who may call what (US-312)
 
@@ -132,6 +134,8 @@ and project, via the Firebase Admin SDK), then reads the role from the `role` cl
 | `GET /applications/{id}` | 401 | 200 own · 404 others | 200 assigned · 404 others | 200 any |
 | `POST /applications/{id}/status` → `underwriter_approved`, `conditionally_approved`, `declined` | 401 | 403 `actor_not_allowed` (own) · 404 others | 403 `actor_not_allowed` (assigned) · 404 others | **200** (if the state machine allows the move) |
 | `POST /applications/{id}/status` → `funded`, `closed` | 401 | 403 `actor_not_allowed` | 403 `actor_not_allowed` | **200** (if allowed) |
+| `POST /applications/{id}/broker` | 401 | 403 `forbidden` | 403 `forbidden` | **200** · 404 unknown id · 400 `bad_broker` |
+| `GET /applications/{id}/audit-check` | 401 | 403 `forbidden` | **200** assigned · 404 others | **200** any |
 | `applied` → `ai_deliberated` | — | — | — | — (system only, automatic, US-313) |
 
 - **404 instead of 403** for files you may not see is deliberate, so application IDs cannot be
@@ -139,7 +143,7 @@ and project, via the Firebase Admin SDK), then reads the role from the `role` cl
 - Status changes are checked by the state machine (`backend/app/lifecycle.py`): 409 if the move is
   not possible from the current status, 403 if your role may not make it, 422 if a reason is missing.
 - Every 401 response carries the header `WWW-Authenticate: Bearer`.
-- Tested in `backend/tests/test_auth.py`: every protected endpoint (5) × (no token, 11 kinds of
+- Tested in `backend/tests/test_auth.py`: every protected endpoint (7) × (no token, 11 kinds of
   malformed token), wrong-role and right-role cases, and real ID tokens from the Auth emulator.
 
 Live lists (pipeline, "my applications", status timeline) are **not** API calls: read Firestore
@@ -182,14 +186,32 @@ POST /applications
                   "loanAmount": 335000, "termYears": 30 },
   "property": { "county": "Cork", "floorAreaM2": 110, "bedrooms": 3,
                 "propertyType": "semi_detached", "ber": "B2", "askingPrice": 395000 },
-  "valuationId": "<from POST /valuations, optional>"
+  "valuationId": "<from POST /valuations, optional>",
+  "brokerId": "<broker uid, optional (US-304)>"
 }
 ```
+
+`brokerId` is optional. Omitted = the default broker (`AL_DEFAULT_BROKER_UID`), or `null` if none is set.
+If given, it must be a user whose `users/{uid}.role` is `broker`, otherwise `400 bad_broker` and nothing
+is saved. Underwriters can change it later with `POST /applications/{id}/broker` (US-304); the
+assigned broker is the one who can read the application, its messages and its decisions.
 
 Response `201`: the stored application (`id` like `AL-2026-0122`, `status: "applied"`,
 `statusLabel: "Applied"`, `metrics` filled by the calculation module: `lti`, `ltv`, `dti`,
 `stressedDti`, `monthlyRepayment` and `checks` with `ltiOk`, `ltvOk`, `dtiOk`, `stressedDtiOk`.
 `lti` and the DTI values are `null` when income is 0).
+
+**Green Mortgage preview (US-501, shown by US-502 on M-04 / W-03):** the response also has
+`greenIncentive`, set from `property.ber`:
+
+```json
+"greenIncentive": { "qualifies": true, "ber": "B2", "discountBps": 25, "baseAprBps": 390, "aprBps": 365 }
+```
+
+BER **A1–B3** qualifies (25 bps off); C1 and worse get `qualifies: false`, `discountBps: 0`,
+`aprBps: 390`. It is a preview: the contract applies the same rule when the loan note is minted,
+and `loanNote.aprBps` is the final rate. `metrics` (LTI, LTV, DTI, repayment) are **not**
+recomputed with the discount.
 
 **After the response (US-313):** the API runs the AI committee in the background. When it
 finishes, the application moves to `ai_deliberated` (status history entry with `role: "system"`)
@@ -209,7 +231,8 @@ changing the status. The response (and the Firestore document) then contains:
 "status": "underwriter_approved",
 "decision": { "outcome": "underwriter_approved", "reason": null, "by": "uw-rachel", "at": "…" },
 "loanNote": { "tokenId": 1, "txHash": "0x…", "auditHash": "3f2a…(64 hex)",
-              "auditTxHash": "0x…", "chainStatus": "minted" }
+              "auditTxHash": "0x…", "chainStatus": "minted",
+              "aprBps": 365, "baseAprBps": 390, "greenDiscountBps": 25 }
 ```
 
 Minting takes a few seconds: show a spinner on the button. If it fails the API returns
@@ -219,6 +242,25 @@ Minting takes a few seconds: show a spinner on the button. If it fails the API r
 **Running it locally:** the chain must be up and the contract deployed (`contracts/README.md`), and
 `AL_BORROWER_REF_SALT` must be set (copy `.env.example`). Without a chain, set
 `AL_CHAIN_MODE=fake` on the backend: approvals then get made-up hashes.
+
+### Audit check (US-332, web W-05)
+
+`GET /applications/{id}/audit-check` (underwriter, or the assigned broker) rebuilds the audit
+record from what Firestore holds **now** (application `decision`, `metrics`, `valuation` + the
+deliberation `creditMemo`), hashes it exactly as at approval, and reads the hash stored on-chain
+with `LoanNote.getAuditHash(tokenId)`. It writes nothing.
+
+```json
+{ "applicationId": "AL-2026-0001", "tokenId": 1,
+  "recomputedHash": "3f2a…(64 hex)", "storedHash": "3f2a…", "onChainHash": "3f2a…",
+  "matches": true, "checkedAt": "2026-11-28T20:15:02.123456Z" }
+```
+
+- `matches` = `recomputedHash == onChainHash`. **false** means a stored field has changed since the
+  approval. `storedHash` (`loanNote.auditHash`) is shown for comparison only.
+- Hashes are 64 lowercase hex characters, no `0x`.
+- `409 not_minted`: the application has no loan note (not approved yet, or declined).
+- `502 chain_unavailable`: the chain could not be read; nothing was changed, try again.
 
 ## 4. Errors — always the same shape
 
@@ -233,8 +275,11 @@ Minting takes a few seconds: show a spinner on the button. If it fails the API r
 | 403 | `forbidden` / `actor_not_allowed` | Your role may not do this |
 | 404 | `not_found` | Does not exist, or you may not see it |
 | 409 | `invalid_transition` | Status change not allowed from the current status |
+| 409 | `not_minted` | Audit check: the application has no loan note yet (US-332) |
 | 422 | `validation_error` / `reason_required` | Bad input; `details` lists the fields |
 | 400 | `bad_valuation` | `valuationId` unknown or not yours |
+| 400 | `bad_broker` | `brokerId` is not a user with role broker (US-304) |
 | 502 | `mint_failed` | Approval: the loan note could not be minted / audit hash not recorded. Status unchanged; retry |
+| 502 | `chain_unavailable` | Audit check: the on-chain hash could not be read. Nothing changed; retry (US-332) |
 
 Show `message` to the user; use `details[].field` to highlight form fields.

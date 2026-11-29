@@ -73,6 +73,17 @@ class ApplicationCreate(ApiModel):
     financials: Financials
     property: PropertyWithPrice
     valuation_id: str | None = None
+    broker_id: str | None = Field(
+        default=None, min_length=1, max_length=128,
+        description="Optional (US-304): UID of a user with role broker. Omitted = the default "
+                    "broker from config (AL_DEFAULT_BROKER_UID), or null.")
+
+
+class BrokerAssignment(ApiModel):
+    """Body of POST /applications/{id}/broker (US-304, underwriter only)."""
+
+    broker_id: str = Field(min_length=1, max_length=128,
+                           description="UID of a user with role broker.")
 
 
 # ---------- borrowing estimate (US-111) ----------
@@ -97,6 +108,19 @@ class AffordabilityOut(ApiModel):
         description="(monthlyDebts + monthlyRepayment) / monthly income. Null when income is 0.")
     indicative_only: Literal[True] = Field(
         default=True, description="Always true: an estimate, not an offer. Nothing is saved.")
+
+
+class AuditCheckOut(ApiModel):
+    """GET /applications/{id}/audit-check (US-332). Read-only; writes nothing."""
+
+    application_id: str
+    token_id: int = Field(description="LoanNote token ID from application.loanNote.")
+    recomputed_hash: str = Field(
+        description="SHA-256 (64 hex) of the audit record rebuilt from Firestore now.")
+    stored_hash: str | None = Field(description="loanNote.auditHash saved at approval.")
+    on_chain_hash: str = Field(description="LoanNote.getAuditHash(tokenId), 64 hex, no 0x.")
+    matches: bool = Field(description="recomputedHash == onChainHash.")
+    checked_at: datetime
 
 
 class StatusChange(ApiModel):
@@ -135,9 +159,13 @@ class ApplicationOut(ApiModel):
                                   " completedAt. Null while status is 'applied'.")
     decision: dict | None = Field(
         default=None, description="Latest underwriter decision: outcome, reason, by, at.")
+    green_incentive: dict | None = Field(
+        default=None, description="US-501/502, set at submission: qualifies, ber, discountBps,"
+                                  " baseAprBps, aprBps (preview; the contract applies it).")
     loan_note: dict | None = Field(
         default=None, description="Set on approval: tokenId, txHash, auditHash, auditTxHash,"
-                                  " chainStatus ('minted').")
+                                  " chainStatus ('minted'), aprBps (final), baseAprBps,"
+                                  " greenDiscountBps.")
     created_at: datetime
     updated_at: datetime
 
