@@ -1,0 +1,14 @@
+[ecb_deposit_rate]
+value = 2.5
+source = "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/key_ecb_interest_rates/html/index.en.html"
+date = "2026-11-29"
+
+[irish_mortgage_rate]
+value = 3.52
+source = "https://www.centralbank.ie/statistics/data-and-analysis/credit-and-banking-statistics/retail-interest-rates"
+date = "2026-11-29"
+
+[house_price_growth]
+value = 4.7
+source = "https://www.cso.ie/en/statistics/prices/residentialpropertypriceindex/"
+date = "2026-11-29"
