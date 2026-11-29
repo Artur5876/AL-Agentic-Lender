@@ -55,4 +55,12 @@ section e, `docs/sprint3/core-sprint3.md` section f), the AI stories, and the en
 
 | ID | Description | Severity | Story | Owner | Workaround |
 |---|---|---|---|---|---|
-| — | To be filled by the Mobile and Web leads before the final submission. | | | Mobile, Web | |
+| KI-22 | Mobile fee payment (US-151) is tested only without Stripe keys (503 message, no button on declined applications). The 4242 card payment, the "paid" state and the retry after closing the app are not yet run against real Stripe test keys (see KI-21). | Medium | US-151 | Mobile | Test with test keys before the demo |
+| KI-23 | The password boxes on Register and Login show the password as it is typed instead of hiding it. | Medium | US-101, US-102 | Mobile | — |
+| KI-24 | The API and emulator address is hard-coded to `192.168.0.50` (`RetrofitClient.kt`, `FirebaseConfig.kt`) and plain HTTP is allowed, so each machine has to edit it. Local demo only. | Medium | US-102, US-111, US-112, US-121 | Mobile | Change the IP to the PC's IPv4 address; don't commit it |
+| KI-25 | Only tested on one Android emulator (Android 17, API 37). Not tested on a real phone or on Android 10–16, although the app supports Android 10 (API 29) and up. | Low | All mobile stories | Mobile | — |
+| KI-26 | Only unit tests for the logic; there are no automated UI tests. Screens were tested by hand. | Low | All mobile stories | Mobile | — |
+| KI-27 | The loan note card was tested with a loan note added by hand in the emulator, not with a real mint (`seed_emulator.py --chain`). | Low | US-133 | Mobile | — |
+| KI-28 | Borrower chat was tested with the seeded thread and messages added in the emulator UI, not end to end with portal replies (US-255). The broker is shown as "Your broker", not by name. | Low | US-141 | Mobile | — |
+| KI-29 | After a support request or review the borrower sees the reference or thank-you, but the app has no list of their past requests or reviews. | Low | US-161, US-162 | Mobile | Staff see them in Firestore |
+| — | Web portal: to be filled by the Web lead before the final submission. | | | Web | |
