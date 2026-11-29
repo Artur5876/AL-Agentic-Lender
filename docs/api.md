@@ -343,7 +343,7 @@ record and writes nothing (safe to retry). `GET /applications/{id}` then has
 | `409 payment_not_allowed` | Start: application is `declined` or `closed` | nothing |
 | `409 payment_not_confirmed` | Confirm: status not `succeeded` (e.g. `requires_payment_method`, `processing`, `canceled`), wrong amount/currency, payment for another application, or unknown `paymentId` | nothing |
 | `502 payment_provider_unavailable` | Stripe could not be reached / returned an error | nothing |
-| `503 payments_not_configured` | Server has no Stripe **test** keys (`STRIPE_SECRET_KEY` must start with `sk_test_`, `STRIPE_PUBLISHABLE_KEY` with `pk_test_`) | nothing |
+| `503 payments_not_configured` | Server has no Stripe **test** keys (`STRIPE_SECRET_KEY` must start with `sk_test_`, `STRIPE_PUBLISHABLE_KEY` with `pk_test_`), or the `stripe` package is not installed (old venv: `pip install -r requirements.txt`) | nothing |
 
 ### Portfolio stress test (US-241, web W-06)
 

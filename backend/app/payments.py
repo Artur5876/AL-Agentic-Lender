@@ -83,6 +83,18 @@ class PaymentProvider(Protocol):
         ...
 
 
+def _stripe_module():
+    """The stripe package, imported only once real (test) keys are set. If it is missing
+    (an old venv), the endpoints answer 503 payments_not_configured instead of crashing."""
+    try:
+        import stripe
+    except ImportError as exc:
+        raise PaymentsNotConfigured(
+            "Payments are disabled: the 'stripe' package is not installed "
+            "(pip install -r requirements.txt).") from exc
+    return stripe
+
+
 class StripePayments:
     """Stripe test mode. The key check runs on every call, so the API itself still starts
     without keys (the payment endpoints then answer 503 payments_not_configured)."""
@@ -101,13 +113,13 @@ class StripePayments:
                 "Payments are disabled: STRIPE_PUBLISHABLE_KEY must be a Stripe TEST key "
                 "(pk_test_...).")
         if self._client is None:
-            import stripe
+            stripe = _stripe_module()
             self._client = stripe.StripeClient(self._secret_key)
         return self._client
 
     def create_intent(self, amount, currency, metadata) -> dict:
-        import stripe
-        client = self._stripe()
+        client = self._stripe()  # key check first: no stripe import without test keys
+        stripe = _stripe_module()
         try:
             pi = client.v1.payment_intents.create(params={
                 "amount": amount, "currency": currency, "metadata": metadata,
@@ -119,8 +131,8 @@ class StripePayments:
         return {"id": pi.id, "clientSecret": pi.client_secret}
 
     def retrieve_intent(self, intent_id) -> dict:
-        import stripe
         client = self._stripe()
+        stripe = _stripe_module()
         try:
             pi = client.v1.payment_intents.retrieve(intent_id)
         except stripe.InvalidRequestError as exc:

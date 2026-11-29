@@ -265,3 +265,33 @@ def test_keys_come_from_stripes_env_names(monkeypatch):
     provider = make_payments(s)
     assert isinstance(provider, StripePayments)
     assert provider.publishable_key == "pk_test_from_env"
+
+
+@pytest.fixture
+def no_stripe_package(monkeypatch):
+    """Simulate an old venv without the stripe package (sys.modules entry None = ImportError)."""
+    import sys
+    monkeypatch.setitem(sys.modules, "stripe", None)
+
+
+def test_non_test_keys_never_import_stripe(no_stripe_package):
+    """The key guard runs before the import, so a missing package does not matter here."""
+    provider = StripePayments("sk_live_abc", "pk_live_x")
+    with pytest.raises(PaymentsNotConfigured, match="TEST key"):
+        provider.create_intent(9500, "eur", {})
+    with pytest.raises(PaymentsNotConfigured, match="TEST key"):
+        provider.retrieve_intent("pi_x")
+
+
+def test_missing_stripe_package_is_503_not_500(no_stripe_package):
+    repo = InMemoryRepository()
+    settings = Settings(repository="memory", auth_mode="dev", default_broker_uid="broker-ciaran",
+                        payment_mode="stripe", stripe_secret_key="sk_test_abc",
+                        stripe_publishable_key="pk_test_abc")
+    client = TestClient(create_app(settings, repo, chain=FakeChain()),
+                        raise_server_exceptions=False)
+    app_id = client.post("/applications", json=APPLICATION, headers=BORROWER).json()["id"]
+    for r in (start(client, app_id), confirm(client, app_id, "pi_x")):
+        assert r.status_code == 503 and r.json()["error"]["code"] == "payments_not_configured"
+        assert "not installed" in r.json()["error"]["message"] and "sk_test_abc" not in r.text
+
