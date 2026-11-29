@@ -10,13 +10,15 @@ import com.google.firebase.firestore.Query
 // AL-8 US-132 and AL-7 US-131: listen to the borrower's latest application in Firestore,
 // so the screen updates by itself whenever the status changes (no refresh button needed).
 // This is the query from docs/data-model.md section 4 for borrowers.
+// AL-9 US-133: also reads the loan note, which the backend adds when the application is approved.
 
 // Everything the "My application" screen needs from one application document
 data class BorrowerApplication(
     val reference: String,          // e.g. "AL-2026-0117" (the document ID)
     val status: String,             // current status code, e.g. "applied"
     val timeline: List<StatusStep>, // every status it has been in, oldest first
-    val metrics: ApplicationMetrics?
+    val metrics: ApplicationMetrics?,
+    val loanNote: LoanNote? = null  // AL-9: null until the loan note is minted
 )
 
 // Starts listening. onChange is called straight away, then again on every change.
@@ -66,6 +68,11 @@ private fun toMyApplication(document: DocumentSnapshot): BorrowerApplication {
         reference = document.id,
         status = document.getString("status") ?: "",
         timeline = history,
-        metrics = metricsFromMap(document.get("metrics") as? Map<*, *>)
+        metrics = metricsFromMap(document.get("metrics") as? Map<*, *>),
+        // AL-9: loan note details, plus the loan amount and term from the borrower's financials
+        loanNote = loanNoteFromMaps(
+            document.get("loanNote") as? Map<*, *>,
+            document.get("financials") as? Map<*, *>
+        )
     )
 }
