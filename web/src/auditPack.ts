@@ -63,7 +63,7 @@ export function buildAuditPack({ app, creditMemo, creditMemoIsStub, check = null
   const chainNote = hasChainRecord
     ? check
       ? "The audit hash was written on-chain in the audit transaction above. The API read it back from the chain " +
-        "and compared it with the stored hash."
+        "and compared it with the hash recomputed from the stored record."
       : "The audit hash was written on-chain in the audit transaction above. It was not compared with the chain " +
         "when this pack was made."
     : "No on-chain record. Only approved loans are minted and have an audit hash written on-chain.";
@@ -74,8 +74,9 @@ export function buildAuditPack({ app, creditMemo, creditMemoIsStub, check = null
     checkRows = check
       ? [
           { label: "On-chain hash", value: text(check.onChainHash) },
-          { label: "Stored hash", value: text(check.storedHash) },
-          { label: "Hash matches on-chain", value: check.matches ? "Yes" : "NO, the stored hash differs from the chain" },
+          { label: "Recomputed hash (from Firestore now)", value: text(check.recomputedHash) },
+          { label: "Stored hash (saved at approval)", value: text(check.storedHash) },
+          { label: "Hash matches on-chain", value: check.matches ? "Yes" : "NO, the record has changed since approval or differs from the chain" },
           { label: "Checked at (UTC)", value: text(check.checkedAt) },
         ]
       : [

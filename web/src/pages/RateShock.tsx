@@ -1,28 +1,54 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth";
+import { runStressTest, type StressTest } from "../api";
 import { useApplications } from "../hooks/useApplications";
-import { RATE_LIMITS, SHOCKS_BPS, runSimulation, type ShockBps } from "../rateShock";
-import { STATUS_LABELS } from "../types";
+import { SHOCKS_BPS, rowsFor, type ShockBps } from "../rateShock";
+import { STATUS_LABELS, type Status } from "../types";
 
 const euro2 = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR", maximumFractionDigits: 2 });
-const pct = (n: number | null) => (n == null ? "—" : `${(n * 100).toFixed(1)}%`);
+const pct = (n: number | null | undefined) => (n == null ? "—" : `${(n * 100).toFixed(1)}%`);
 
-// AL-23 / US-241: what-if view of an interest-rate rise on the applications this user can see.
-// Everything is calculated in the browser from the loaded applications; nothing is saved.
+// AL-23 / US-241: what-if view of an interest-rate rise on the open applications.
+// The numbers come from POST /stress-test (shared calculation module). Nothing is saved.
 export default function RateShock() {
   const { user, role, logout } = useAuth();
-  const { apps, loading, error } = useApplications(role, user?.uid);
+  // Only used to show borrower names and references next to the IDs the API returns.
+  const { apps } = useApplications(role, user?.uid);
   const [bps, setBps] = useState<ShockBps>(200);
+  const [data, setData] = useState<StressTest | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const sims = useMemo(() => [0, ...SHOCKS_BPS].map((b) => runSimulation(apps, b)), [apps]);
-  const sim = useMemo(() => runSimulation(apps, bps), [apps, bps]);
+  const run = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setData(await runStressTest());
+    } catch (e) {
+      setData(null);
+      setError(e instanceof Error ? e.message : "Could not run the stress test.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  const sorted = useMemo(
-    () => [...sim.rows].sort((a, b) => (b.after.dti ?? -1) - (a.after.dti ?? -1)),
-    [sim.rows],
+  useEffect(() => {
+    // Underwriters only: the API answers 403 to everyone else.
+    if (role === "underwriter") void run();
+    else setLoading(false);
+  }, [role, run]);
+
+  const names = useMemo(
+    () => new Map(apps.map((a) => [a.id, { borrower: a.borrowerName, reference: a.reference ?? a.id }])),
+    [apps],
   );
-  const newly = sim.breachingAfter - sim.breachingBefore;
+  const rows = useMemo(() => (data ? rowsFor(data, bps, names) : []), [data, bps, names]);
+  const scenario = (b: number) => data?.scenarios.find((s) => s.shockBps === b);
+  const now = scenario(0);
+  const after = scenario(bps);
+  const newly = rows.filter((r) => r.newlyBreaching).length;
+  const limitPct = data ? `${Math.round(data.dtiLimit * 100)}%` : "40%";
 
   return (
     <div className="min-h-screen bg-slate-100">
@@ -44,15 +70,26 @@ export default function RateShock() {
         <div>
           <h2 className="text-lg font-semibold text-slate-900">Interest-rate shock simulator</h2>
           <p className="text-sm text-slate-500">
-            What a rate rise would do to repayments and DTI on active applications (applied, AI deliberated,
-            conditionally approved and approved). This is a what-if only: nothing is saved or changed.
+            What a rate rise would do to repayments and DTI on open applications (everything except declined and
+            closed). Calculated by the API with the calculation module. This is a what-if only: nothing is saved or
+            changed.
           </p>
         </div>
 
-        {loading && <p className="text-slate-500">Loading…</p>}
-        {error && <p className="rounded bg-red-50 p-3 text-sm text-red-700">Could not load applications: {error}</p>}
+        {role !== "underwriter" && (
+          <p className="rounded bg-amber-50 p-3 text-sm text-amber-800">Only underwriters can run the stress test.</p>
+        )}
+        {loading && role === "underwriter" && <p className="text-slate-500">Running the stress test…</p>}
+        {error && (
+          <p className="rounded bg-red-50 p-3 text-sm text-red-700">
+            {error}{" "}
+            <button onClick={run} className="underline">
+              Try again
+            </button>
+          </p>
+        )}
 
-        {!loading && !error && (
+        {data && now && after && (
           <>
             <section className="rounded-xl bg-white p-5 shadow">
               <div className="flex flex-wrap items-center gap-2">
@@ -69,24 +106,30 @@ export default function RateShock() {
                     +{b} bps
                   </button>
                 ))}
-                <span className="text-xs text-slate-400">
-                  Rate {(RATE_LIMITS.baseApr * 100).toFixed(1)}% → {((RATE_LIMITS.baseApr + bps / 10_000) * 100).toFixed(1)}%
-                </span>
+                <button onClick={run} disabled={loading} className="ml-auto text-xs text-indigo-700 underline disabled:opacity-50">
+                  {loading ? "Refreshing…" : "Run again"}
+                </button>
               </div>
 
               <div className="mt-4 grid gap-3 sm:grid-cols-4">
-                <Tile label="Applications simulated" value={String(sim.rows.length)} />
-                <Tile label={`Over the ${RATE_LIMITS.maxDti * 100}% DTI limit now`} value={String(sim.breachingBefore)} />
+                <Tile label="Applications simulated" value={String(data.applicationCount)} />
+                <Tile label={`Over the ${limitPct} DTI limit now`} value={String(now.breaches)} />
                 <Tile
                   label={`Over the limit at +${bps} bps`}
-                  value={String(sim.breachingAfter)}
-                  tone={newly > 0 ? "bad" : undefined}
+                  value={String(after.breaches)}
+                  tone={after.breaches > now.breaches ? "bad" : undefined}
                 />
-                <Tile label="Newly over the limit" value={newly > 0 ? `+${newly}` : String(Math.max(newly, 0))} tone={newly > 0 ? "bad" : undefined} />
+                <Tile label="Newly over the limit" value={newly > 0 ? `+${newly}` : "0"} tone={newly > 0 ? "bad" : undefined} />
               </div>
-              {sim.skipped > 0 && (
-                <p className="mt-3 text-xs text-amber-700">
-                  {sim.skipped} active application{sim.skipped === 1 ? "" : "s"} left out: missing income, loan amount or term.
+              <p className="mt-3 text-xs text-slate-500">
+                Average DTI {pct(now.averageDti)} → {pct(after.averageDti)} · average repayment{" "}
+                {now.averageMonthlyRepayment == null ? "—" : euro2.format(now.averageMonthlyRepayment)} →{" "}
+                {after.averageMonthlyRepayment == null ? "—" : euro2.format(after.averageMonthlyRepayment)}
+              </p>
+              {now.dtiUnavailable > 0 && (
+                <p className="mt-1 text-xs text-amber-700">
+                  {now.dtiUnavailable} application{now.dtiUnavailable === 1 ? "" : "s"} have no DTI (income is 0) and are never
+                  counted as over the limit.
                 </p>
               )}
             </section>
@@ -96,8 +139,12 @@ export default function RateShock() {
                 Applications over the DTI limit, before vs after
               </h3>
               <BreachChart
-                bars={sims.map((s) => ({ label: s.bps === 0 ? "Now" : `+${s.bps} bps`, value: s.breachingAfter, active: s.bps === 0 || s.bps === bps }))}
-                total={sim.rows.length}
+                bars={data.scenarios.map((s) => ({
+                  label: s.shockBps === 0 ? "Now" : `+${s.shockBps} bps`,
+                  value: s.breaches,
+                  active: s.shockBps === 0 || s.shockBps === bps,
+                }))}
+                total={data.applicationCount}
               />
             </section>
 
@@ -105,8 +152,8 @@ export default function RateShock() {
               <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
                 Repayment and DTI per application (now → +{bps} bps)
               </h3>
-              {sorted.length === 0 ? (
-                <p className="text-sm text-slate-500">No active applications to simulate.</p>
+              {rows.length === 0 ? (
+                <p className="text-sm text-slate-500">No open applications to simulate.</p>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
@@ -120,7 +167,7 @@ export default function RateShock() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {sorted.map((r) => (
+                      {rows.map((r) => (
                         <tr key={r.id} className={r.newlyBreaching ? "bg-red-50" : ""}>
                           <td className="py-2 pr-4">
                             <Link to={`/applications/${r.id}`} className="font-medium text-indigo-700 hover:underline">
@@ -128,18 +175,22 @@ export default function RateShock() {
                             </Link>
                             <div className="text-xs text-slate-400">{r.reference}</div>
                           </td>
-                          <td className="py-2 pr-4 text-slate-700">{STATUS_LABELS[r.status]}</td>
+                          <td className="py-2 pr-4 text-slate-700">{STATUS_LABELS[r.status as Status] ?? r.status}</td>
                           <td className="py-2 pr-4 text-slate-900">
-                            {euro2.format(r.before.repayment)} → {euro2.format(r.after.repayment)}
-                            <div className="text-xs text-slate-400">+{euro2.format(r.after.repayment - r.before.repayment)} a month</div>
+                            {euro2.format(r.before.monthlyRepayment)} → {euro2.format(r.after.monthlyRepayment)}
+                            <div className="text-xs text-slate-400">
+                              +{euro2.format(r.after.monthlyRepayment - r.before.monthlyRepayment)} a month
+                            </div>
                           </td>
                           <td className="py-2 pr-4 text-slate-900">
                             {pct(r.before.dti)} → {pct(r.after.dti)}
                           </td>
                           <td className="py-2">
-                            {r.newlyBreaching ? (
+                            {r.after.dti == null ? (
+                              <span className="text-slate-400">No DTI</span>
+                            ) : r.newlyBreaching ? (
                               <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs text-red-700">Newly over</span>
-                            ) : r.after.breaches ? (
+                            ) : r.after.breach ? (
                               <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs text-red-700">Over</span>
                             ) : (
                               <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700">Within</span>
@@ -152,8 +203,8 @@ export default function RateShock() {
                 </div>
               )}
               <p className="mt-3 text-xs text-slate-400">
-                Same formulas as the calculation module (repayment over the loan term, DTI = (monthly debts + repayment)
-                ÷ monthly income, limit {RATE_LIMITS.maxDti * 100}%). The rate shock is added to the {(RATE_LIMITS.baseApr * 100).toFixed(0)}% base rate.
+                Figures come from the API's calculation module (POST /stress-test), recomputed from each application's
+                stored financials with the shock added to the base rate. Checked {new Date(data.checkedAt).toLocaleString("en-IE")}.
               </p>
             </section>
           </>
@@ -178,7 +229,7 @@ function BreachChart({ bars, total }: { bars: { label: string; value: number; ac
   const W = 560;
   const H = 180;
   const pad = { top: 18, bottom: 28, left: 8, right: 8 };
-  const slot = (W - pad.left - pad.right) / bars.length;
+  const slot = (W - pad.left - pad.right) / Math.max(1, bars.length);
   const barW = Math.min(64, slot * 0.6);
   const plotH = H - pad.top - pad.bottom;
   return (
