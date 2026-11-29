@@ -59,14 +59,14 @@ Before Step 1 (done 28 Nov): US-304 broker assignment (AL-31) is **Done** on bra
 | # | Step | Stories (Jira) | Status |
 |---|---|---|---|
 | 0 | Refresh this plan (no code) | — | Done |
-| 1 | Housekeeping gaps: `__pycache__`/`*.pyc` in .gitignore + untrack .pyc; CI contracts job (+ mobile unit tests if no mobile change); README test commands | US-602 (AL-55), US-603 (AL-56) | To do |
-| 2 | Audit check `GET /applications/{appId}/audit-check` (D2) | US-332 (AL-39) | To do |
-| 3 | Green Mortgage Smart Incentive: contract discount + backend + greenIncentive (D3) | US-501 (AL-52) | To do |
-| 4 | On-chain status follows the application: `setStatus` + POST status path (D4) | US-323 (AL-37) | To do |
-| 5 | Synthetic demo data, consistent, real chain data with `--chain` (D5) | US-604 (AL-57) | To do |
-| 6 | Optional, only on "do 6a" / "do 6b": 6a stress-test endpoint (US-241), 6b Stripe test-mode payments (US-151) | US-241, US-151 | Not started |
-| 7 | Clean-state regression (all suites; Docker end-to-end if possible) | all | To do |
-| 8 | Sprint 3 Core documentation drafts in `docs/sprint3/core-sprint3.md` | own stories | To do |
+| 1 | Housekeeping gaps: `__pycache__`/`*.pyc` in .gitignore + untrack .pyc; CI contracts job (+ mobile unit tests if no mobile change); README test commands | US-602 (AL-55), US-603 (AL-56) | Done (`c7f02de`, `7bbd2e0`, `000f563`) |
+| 2 | Audit check `GET /applications/{appId}/audit-check` (D2) | US-332 (AL-39) | Done (`4088d27`) |
+| 3 | Green Mortgage Smart Incentive: contract discount + backend + greenIncentive (D3) | US-501 (AL-52) | Done (`99d2ae4`) |
+| 4 | On-chain status follows the application: `setStatus` + POST status path (D4) | US-323 (AL-37) | Done (`3823eb0`) |
+| 5 | Synthetic demo data, consistent, real chain data with `--chain` (D5) | US-604 (AL-57) | Done (`36c58c6`) |
+| 6 | Optional, only on "do 6a" / "do 6b": 6a stress-test endpoint (US-241), 6b Stripe test-mode payments (US-151) | US-241, US-151 | Skipped (not requested) |
+| 7 | Clean-state regression (all suites; Docker end-to-end if possible) | all | Done (29 Nov: all suites green, Docker end-to-end verified) |
+| 8 | Sprint 3 Core documentation drafts in `docs/sprint3/core-sprint3.md` | own stories | Done (`b184c66`, draft; Artur edits section g) |
 
 ## Decisions (filled in as Artur answers)
 
