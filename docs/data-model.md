@@ -70,7 +70,7 @@ The document ID is the human reference, e.g. `AL-2026-0117` (matches the mock-up
 | `financials` | map | client input | `grossAnnualIncome`, `monthlyDebts`, `deposit`, `loanAmount`, `termYears` |
 | `property` | map | client input | `county`, `floorAreaM2`, `bedrooms`, `propertyType`, `ber`, `askingPrice` |
 | `valuation` | map or null | API | Copy of the valuation used: `valuationId`, `estimate`, `low`, `high`, `modelVersion` |
-| `metrics` | map | API (US-410) | `lti`, `ltv`, `dti`, `stressedDti`, `monthlyRepayment`, and `checks` (`ltiOk`, `ltvOk`, `dtiOk`, `stressedDtiOk`). `lti`/`dti`/`stressedDti` are null when income is 0. Seed documents carry illustrative numbers marked `source: "seed-illustrative"` and no `checks` |
+| `metrics` | map | API (US-410) | `lti`, `ltv`, `dti`, `stressedDti`, `monthlyRepayment`, and `checks` (`ltiOk`, `ltvOk`, `dtiOk`, `stressedDtiOk`). `lti`/`dti`/`stressedDti` are null when income is 0. Seed documents use the same calculation module (US-604) |
 | `greenIncentive` | map | API (US-501), at submission | Green Mortgage preview for US-502: `qualifies` (bool, BER A1–B3), `ber`, `discountBps` (25 or 0), `baseAprBps` (390), `aprBps` (365 or 390). The contract applies the same rule at mint; `metrics` are **not** recomputed with the discount. Not part of the audit record |
 | `riskTier` | string or null | open decision | `low`, `medium`, `high`. Who sets it is not in the backlog — see section 5 |
 | `aiRecommendation` | map or null | API (US-313/414) | `decision`, `deliberationId` (= application ID), `completedAt`. Null while `applied`; set with the move to `ai_deliberated` (section 2.4) |
