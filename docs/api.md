@@ -133,7 +133,7 @@ and project, via the Firebase Admin SDK), then reads the role from the `role` cl
 | `POST /applications` | 401 | **201** | 403 `forbidden` | 403 `forbidden` |
 | `GET /applications/{id}` | 401 | 200 own · 404 others | 200 assigned · 404 others | 200 any |
 | `POST /applications/{id}/status` → `underwriter_approved`, `conditionally_approved`, `declined` | 401 | 403 `actor_not_allowed` (own) · 404 others | 403 `actor_not_allowed` (assigned) · 404 others | **200** (if the state machine allows the move) |
-| `POST /applications/{id}/status` → `funded`, `closed` | 401 | 403 `actor_not_allowed` | 403 `actor_not_allowed` | **200** (if allowed) |
+| `POST /applications/{id}/status` → `funded`, `closed` | 401 | 403 `actor_not_allowed` | 403 `actor_not_allowed` | **200** (if allowed) · 409 `no_loan_note` · 502 `chain_failed` |
 | `POST /applications/{id}/broker` | 401 | 403 `forbidden` | 403 `forbidden` | **200** · 404 unknown id · 400 `bad_broker` |
 | `GET /applications/{id}/audit-check` | 401 | 403 `forbidden` | **200** assigned · 404 others | **200** any |
 | `applied` → `ai_deliberated` | — | — | — | — (system only, automatic, US-313) |
@@ -243,6 +243,21 @@ Minting takes a few seconds: show a spinner on the button. If it fails the API r
 `AL_BORROWER_REF_SALT` must be set (copy `.env.example`). Without a chain, set
 `AL_CHAIN_MODE=fake` on the backend: approvals then get made-up hashes.
 
+### Funded / closed → the loan note follows (US-323)
+
+`POST /applications/{id}/status` with `{"to": "funded"}` (from `underwriter_approved`) or
+`{"to": "closed"}` (from `funded`), underwriter only, first calls `LoanNote.setStatus` on-chain
+(forward only: minted → funded → closed), **then** changes the status in one Firestore
+transaction that also sets:
+
+```json
+"loanNote": { …, "chainStatus": "funded", "chainStatusTxHash": "0x…" }
+```
+
+`chainStatus` values stay `minted` / `funded` / `closed`. If the chain call fails: `502
+chain_failed`, status and `chainStatus` unchanged. An application without a loan note: `409
+no_loan_note`. No new endpoint: AL-Web can add "Mark funded" / "Close loan" buttons on this one.
+
 ### Audit check (US-332, web W-05)
 
 `GET /applications/{id}/audit-check` (underwriter, or the assigned broker) rebuilds the audit
@@ -253,9 +268,12 @@ with `LoanNote.getAuditHash(tokenId)`. It writes nothing.
 ```json
 { "applicationId": "AL-2026-0001", "tokenId": 1,
   "recomputedHash": "3f2a…(64 hex)", "storedHash": "3f2a…", "onChainHash": "3f2a…",
-  "matches": true, "checkedAt": "2026-11-28T20:15:02.123456Z" }
+  "matches": true, "chainStatus": "minted", "onChainStatus": "minted",
+  "checkedAt": "2026-11-28T20:15:02.123456Z" }
 ```
 
+- `chainStatus` is `loanNote.chainStatus` in Firestore; `onChainStatus` is read from the contract
+  (US-323). They should always be equal.
 - `matches` = `recomputedHash == onChainHash`. **false** means a stored field has changed since the
   approval. `storedHash` (`loanNote.auditHash`) is shown for comparison only.
 - Hashes are 64 lowercase hex characters, no `0x`.
@@ -275,11 +293,13 @@ with `LoanNote.getAuditHash(tokenId)`. It writes nothing.
 | 403 | `forbidden` / `actor_not_allowed` | Your role may not do this |
 | 404 | `not_found` | Does not exist, or you may not see it |
 | 409 | `invalid_transition` | Status change not allowed from the current status |
+| 409 | `no_loan_note` | `funded`/`closed`: the application has no loan note on-chain (US-323) |
 | 409 | `not_minted` | Audit check: the application has no loan note yet (US-332) |
 | 422 | `validation_error` / `reason_required` | Bad input; `details` lists the fields |
 | 400 | `bad_valuation` | `valuationId` unknown or not yours |
 | 400 | `bad_broker` | `brokerId` is not a user with role broker (US-304) |
 | 502 | `mint_failed` | Approval: the loan note could not be minted / audit hash not recorded. Status unchanged; retry |
+| 502 | `chain_failed` | `funded`/`closed`: the loan note status could not be updated on-chain. Status unchanged; retry (US-323) |
 | 502 | `chain_unavailable` | Audit check: the on-chain hash could not be read. Nothing changed; retry (US-332) |
 
 Show `message` to the user; use `details[].field` to highlight form fields.

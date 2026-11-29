@@ -57,3 +57,18 @@ def test_missing_deployment_file_raises_chain_error():
     bad = Web3Chain("http://127.0.0.1:8545", "/nonexistent/local.json")
     with pytest.raises(ChainError, match="deploy:local"):
         bad.mint_loan(1, 390, 30, b"\x01" * 32, 0)
+
+
+def test_loan_status_moves_forward_only_on_the_real_contract(chain):
+    """US-323: setStatus through Web3Chain; reverts become ChainError."""
+    token = chain.mint_loan(1, 390, 30, borrower_ref("borrower-aoife", "test-salt"),
+                            ber_index("C1"))["tokenId"]
+    assert chain.get_loan_status(token) == "minted"
+    with pytest.raises(ChainError):  # minted -> closed skips funded
+        chain.set_loan_status(token, "closed")
+    assert chain.set_loan_status(token, "funded")["txHash"].startswith("0x")
+    assert chain.get_loan_status(token) == "funded"
+    with pytest.raises(ChainError):  # repeated
+        chain.set_loan_status(token, "funded")
+    chain.set_loan_status(token, "closed")
+    assert chain.get_loan_status(token) == "closed"

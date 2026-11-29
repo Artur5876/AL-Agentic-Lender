@@ -75,6 +75,10 @@ class Repository(Protocol):
     def list_decisions(self, app_id: str) -> list[dict]: ...
     def get_user(self, uid: str) -> dict | None: ...
     def assign_broker(self, app_id: str, broker_id: str, now: datetime) -> dict: ...
+    def record_chain_status(
+        self, app_id: str, target: Status, actor: Actor, actor_uid: str, reason: str | None,
+        now: datetime, chain_status: str, tx_hash: str,
+    ) -> dict: ...
 
 
 class InMemoryRepository:
@@ -196,6 +200,22 @@ class InMemoryRepository:
                 if d.get("applicationId") == app_id:
                     d["brokerId"] = broker_id
             doc["brokerId"] = broker_id
+            doc["updatedAt"] = now
+            return {"id": app_id, **doc}
+
+    def record_chain_status(self, app_id, target, actor, actor_uid, reason, now,
+                            chain_status, tx_hash) -> dict:
+        """US-323: status change + loanNote.chainStatus/chainStatusTxHash, as one step."""
+        with self._lock:
+            doc = self._apps.get(app_id)
+            if doc is None:
+                raise NotFound(app_id)
+            check_transition(Status(doc["status"]), target, actor, reason)
+            entry = history_entry(target, now, actor_uid, actor, reason).to_dict()
+            doc["status"] = target.value
+            doc["statusHistory"] = [*doc["statusHistory"], entry]
+            doc["loanNote"] = {**doc["loanNote"], "chainStatus": chain_status,
+                               "chainStatusTxHash": tx_hash}
             doc["updatedAt"] = now
             return {"id": app_id, **doc}
 
@@ -361,3 +381,29 @@ class FirestoreRepository:
             return {"id": app_id, **snap.to_dict(), **changes}
 
         return _assign(db.transaction())
+
+    def record_chain_status(self, app_id, target, actor, actor_uid, reason, now,
+                            chain_status, tx_hash) -> dict:
+        """US-323, one transaction: re-check the state machine, then status + history +
+        loanNote.chainStatus + loanNote.chainStatusTxHash (other loanNote fields untouched)."""
+        db, fs = self._db, self._fs
+        ref = db.collection("applications").document(app_id)
+
+        @fs.transactional
+        def _record(tx) -> dict:
+            snap = ref.get(transaction=tx)
+            if not snap.exists:
+                raise NotFound(app_id)
+            doc = snap.to_dict()
+            check_transition(Status(doc["status"]), target, actor, reason)
+            entry = history_entry(target, now, actor_uid, actor, reason).to_dict()
+            history = [*doc.get("statusHistory", []), entry]
+            tx.update(ref, {"status": target.value, "statusHistory": history,
+                            "loanNote.chainStatus": chain_status,
+                            "loanNote.chainStatusTxHash": tx_hash, "updatedAt": now})
+            note = {**doc["loanNote"], "chainStatus": chain_status,
+                    "chainStatusTxHash": tx_hash}
+            return {"id": app_id, **doc, "status": target.value, "statusHistory": history,
+                    "loanNote": note, "updatedAt": now}
+
+        return _record(db.transaction())

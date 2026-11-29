@@ -1,4 +1,4 @@
-"""Talking to the LoanNote contract (US-321, US-331, US-501; used when an underwriter approves).
+"""Talking to the LoanNote contract (US-321, US-331, US-501 on approval; US-323 on funded/closed).
 
 ChainClient is the small interface the API needs. Two implementations:
 - Web3Chain: the real contract on the local anvil chain (address + ABI from
@@ -20,6 +20,9 @@ from typing import Protocol
 from .green import BER_ORDER, GREEN_DISCOUNT_BPS, GREEN_MAX_BER_INDEX
 
 MAX_BER_INDEX = len(BER_ORDER) - 1
+
+# LoanNote.LoanStatus enum order; the names are the loanNote.chainStatus values in Firestore.
+CHAIN_STATUSES = ("minted", "funded", "closed")
 
 log = logging.getLogger("al.chain")
 
@@ -63,10 +66,19 @@ class ChainClient(Protocol):
         """Read the stored audit hash as 64 hex characters (no 0x)."""
         ...
 
+    def set_loan_status(self, token_id: int, status: str) -> dict:
+        """US-323: move the note forward ("funded" or "closed"). Returns {"txHash": "0x..."}."""
+        ...
+
+    def get_loan_status(self, token_id: int) -> str:
+        """US-323: the note's on-chain status: "minted", "funded" or "closed"."""
+        ...
+
 
 class FakeChain:
-    """In-memory stand-in with the same rules as the contract (write-once audit).
-    `fail_on` = "mint" or "audit" makes that call raise ChainError (for tests)."""
+    """In-memory stand-in with the same rules as the contract (write-once audit, green
+    discount, forward-only status). `fail_on` = "mint", "audit" or "status" makes that call
+    raise ChainError (for tests)."""
 
     def __init__(self, bank_address: str = "0x" + "b4" * 20, fail_on: str | None = None):
         self.bank_address = bank_address
@@ -96,7 +108,7 @@ class FakeChain:
             self.loans[token_id] = {"to": self.bank_address, "principalCents": principal_cents,
                                     "aprBps": apr_bps, "baseAprBps": base_apr_bps,
                                     "berIndex": ber_index, "termYears": term_years,
-                                    "borrowerRef": borrower_ref}
+                                    "borrowerRef": borrower_ref, "status": "minted"}
             return {"tokenId": token_id, "txHash": self._tx_hash(), "aprBps": apr_bps}
 
     def record_audit(self, token_id, audit_hash_hex) -> dict:
@@ -113,6 +125,24 @@ class FakeChain:
 
     def get_audit_hash(self, token_id) -> str:
         return self.audits.get(token_id, "00" * 32)
+
+    def set_loan_status(self, token_id, status) -> dict:
+        if self.fail_on == "status":
+            raise ChainError("FakeChain: setStatus failed (test).")
+        with self._lock:
+            loan = self.loans.get(token_id)
+            if loan is None:
+                raise ChainError(f"Token {token_id} does not exist.")
+            if CHAIN_STATUSES.index(status) != CHAIN_STATUSES.index(loan["status"]) + 1:
+                raise ChainError(f"FakeChain: InvalidStatusChange {loan['status']} -> {status}.")
+            loan["status"] = status
+            return {"txHash": self._tx_hash()}
+
+    def get_loan_status(self, token_id) -> str:
+        loan = self.loans.get(token_id)
+        if loan is None:
+            raise ChainError(f"Token {token_id} does not exist.")
+        return loan["status"]
 
 
 class Web3Chain:
@@ -218,6 +248,20 @@ class Web3Chain:
             return bytes(self._contract.functions.getAuditHash(token_id).call()).hex()
         except Exception as exc:
             raise ChainError(f"{type(exc).__name__}: {exc}") from exc
+
+    def set_loan_status(self, token_id, status) -> dict:
+        self._connect()
+        receipt = self._send(self._contract.functions.setStatus(
+            token_id, CHAIN_STATUSES.index(status)))
+        return {"txHash": self._hex(receipt["transactionHash"])}
+
+    def get_loan_status(self, token_id) -> str:
+        self._connect()
+        try:
+            loan = self._contract.functions.getLoan(token_id).call()
+        except Exception as exc:
+            raise ChainError(f"{type(exc).__name__}: {exc}") from exc
+        return CHAIN_STATUSES[int(loan[3])]  # Loan.status is the 4th struct field
 
 
 def make_chain(settings) -> ChainClient:

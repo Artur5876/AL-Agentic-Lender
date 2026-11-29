@@ -44,6 +44,7 @@ def check_audit(application: dict, repo: Repository, chain: ChainClient,
     recomputed = audit_hash(record)
     try:
         on_chain = chain.get_audit_hash(int(token_id))
+        on_chain_status = chain.get_loan_status(int(token_id))  # US-323
     except ChainError as exc:
         raise ChainUnavailable(f"The on-chain audit hash could not be read: {exc}") from exc
 
@@ -54,5 +55,7 @@ def check_audit(application: dict, repo: Repository, chain: ChainClient,
         "storedHash": note.get("auditHash"),
         "onChainHash": on_chain,
         "matches": recomputed == on_chain,
+        "chainStatus": note.get("chainStatus"),
+        "onChainStatus": on_chain_status,
         "checkedAt": now,
     }

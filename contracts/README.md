@@ -14,7 +14,7 @@ ERC-721 + AccessControl. One token per approved loan, minted to the bank's own a
 | `principalCents` | uint256 | Loan amount in euro cents (no decimals on-chain) |
 | `aprBps` | uint16 | **Final** APR in basis points, after any green discount (`365` = 3.65 %) |
 | `termYears` | uint8 | |
-| `status` | enum | `0 Minted`, `1 Funded`, `2 Closed`. Only `Minted` is set in Sprint 2 (US-323 updates it) |
+| `status` | enum | `0 Minted`, `1 Funded`, `2 Closed`. Set by `setStatus`, forward only (US-323) |
 | `borrowerRef` | bytes32 | **Pseudonymous**: SHA-256 of `borrowerId + secret salt`, computed by the backend |
 | `baseAprBps` | uint16 | Rate before the green discount (`390`) — US-501 |
 | `berIndex` | uint8 | Property BER: position in A1 A2 A3 B1 B2 B3 C1 C2 C3 D1 D2 E1 E2 F G (0–14) — US-501 |
@@ -28,12 +28,13 @@ git-ignored `.env`, so `borrowerRef` cannot be linked to a borrower from the cha
 | `getLoan(tokenId) → Loan` | anyone | Reverts `ERC721NonexistentToken` for unknown IDs |
 | `grantRole(MINTER_ROLE, account)` / `revokeRole` | `DEFAULT_ADMIN_ROLE` | Admin = the deployer |
 | `recordAudit(tokenId, auditHash)` | `MINTER_ROLE` | US-331. Token must exist, hash non-zero, **write-once** (second call reverts `AuditAlreadyRecorded`). Emits `AuditRecorded` |
+| `setStatus(tokenId, to)` | `MINTER_ROLE` | US-323. Forward only: `Minted → Funded → Closed`. Skipping, going back or repeating reverts `InvalidStatusChange(tokenId, from, to)`. Emits `LoanStatusChanged(tokenId, from, to)`. The backend calls it when the application moves to `funded` / `closed` |
 | `getAuditHash(tokenId) → bytes32` | anyone | `0x00…0` until recorded. Reverts `ERC721NonexistentToken` for unknown IDs |
 
 The two green constants are public and must equal `backend/app/green.py`
 (`backend/tests/test_green.py` reads them from this file and fails if they differ).
 
-**ABI changed in Sprint 3 (US-501, new `mint` signature).** Redeploy after pulling:
+**ABI changed in Sprint 3 (US-501 new `mint` signature, US-323 `setStatus`).** Redeploy after pulling:
 `npm run deploy:local` (or `docker compose up --build`, which redeploys automatically).
 A backend running against an old `deployments/local.json` will fail every approval with `mint_failed`.
 

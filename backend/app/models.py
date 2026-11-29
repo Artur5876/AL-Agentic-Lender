@@ -120,6 +120,10 @@ class AuditCheckOut(ApiModel):
     stored_hash: str | None = Field(description="loanNote.auditHash saved at approval.")
     on_chain_hash: str = Field(description="LoanNote.getAuditHash(tokenId), 64 hex, no 0x.")
     matches: bool = Field(description="recomputedHash == onChainHash.")
+    chain_status: str | None = Field(
+        default=None, description="loanNote.chainStatus in Firestore (US-323).")
+    on_chain_status: str = Field(
+        description="LoanNote status read from the chain: minted, funded or closed (US-323).")
     checked_at: datetime
 
 

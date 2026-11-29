@@ -30,6 +30,7 @@ from .lifecycle import (
     Status,
     TransitionError,
 )
+from .loan_status import CHAIN_FOLLOWS, ChainStatusFailed, NoLoanNote, apply_loan_status
 from .models import (
     AffordabilityOut,
     AffordabilityRequest,
@@ -122,6 +123,14 @@ def create_app(settings: Settings | None = None, repo: Repository | None = None,
 
     @app.exception_handler(MintFailed)
     async def _mint_failed(_: Request, exc: MintFailed):
+        return _error(502, exc.code, str(exc))
+
+    @app.exception_handler(NoLoanNote)
+    async def _no_loan_note(_: Request, exc: NoLoanNote):
+        return _error(409, exc.code, str(exc))
+
+    @app.exception_handler(ChainStatusFailed)
+    async def _chain_failed(_: Request, exc: ChainStatusFailed):
         return _error(502, exc.code, str(exc))
 
     @app.exception_handler(NotMinted)
@@ -222,7 +231,8 @@ def create_app(settings: Settings | None = None, repo: Repository | None = None,
     @app.post("/applications/{app_id}/status", response_model=ApplicationOut,
               tags=["applications"], responses=ERRORS,
               summary="Change status through the state machine (US-302). "
-                      "Approval mints the loan note (US-321, US-331)")
+                      "Approval mints the loan note (US-321, US-331); funded/closed "
+                     "update it on-chain (US-323)")
     def change_status(app_id: str, body: StatusChange,
                       user: CurrentUser = Depends(get_current_user)):
         doc = repo.get_application(app_id)
@@ -231,6 +241,8 @@ def create_app(settings: Settings | None = None, repo: Repository | None = None,
         if body.to in UNDERWRITER_DECISIONS:
             updated = apply_decision(doc, body.to, user, body.reason, _now(), repo, chain,
                                      settings)
+        elif body.to in CHAIN_FOLLOWS:  # funded / closed: the loan note follows (US-323)
+            updated = apply_loan_status(doc, body.to, user, body.reason, _now(), repo, chain)
         else:
             updated = repo.change_status(app_id, body.to, user.role, user.uid, body.reason,
                                          _now())
