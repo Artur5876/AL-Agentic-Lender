@@ -91,10 +91,11 @@ docker compose exec -T anvil cast call $addr "getAuditHash(uint256)(bytes32)" 1 
 - Sprint 3: the market research extraction call to Gemini (it reads ~15 search snippets)
   sometimes took over 30 s. After two timeouts the whole committee failed and the application
   stayed `applied`. Timeout raised to 60 s for that agent in `ai/llm/models.toml`.
-  Still open (US-607): a provider error during extraction stops the committee, while a failed
-  search or an unreadable answer falls back to the saved figures.
+  Still open: a provider error during extraction stops the committee
+  (KI-02 in [docs/known-issues.md](../known-issues.md)).
 - Sprint 3: Gemini answered 503 (high demand), then 429 (free-tier quota). Market research and
   the strategist both use Gemini, so the committee cannot finish and the application stays
-  `applied`. Still open (US-607): no pause before the retry, no second provider for these agents.
+  `applied`. Still open: no pause before the retry, no second provider for these agents
+  (KI-01 in [docs/known-issues.md](../known-issues.md)).
   The Sprint 3 record (`2026-11-29-1909.md`) was therefore made with the stub committee; the same 8 steps had
   passed with the AI agents earlier that day (AL-2026-0125, checked by hand on the chain).

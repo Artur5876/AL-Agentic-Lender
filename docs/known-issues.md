@@ -1,0 +1,58 @@
+# Known issues (US-607)
+
+Functions that do not work fully to specification at the end of Sprint 3. Each issue has a
+description, a severity, the story it affects, an owner and a workaround where there is one.
+Fixed issues are removed from this list, not struck through.
+
+Checked against `develop` on 29 Nov 2026. Sources: Core known issues (`docs/sprint2/core-sprint2.md`
+section e, `docs/sprint3/core-sprint3.md` section f), the AI stories, and the end-to-end test
+(`docs/e2e/README.md`).
+
+**Severity**
+
+- **High:** the main scenario (apply → AI decides → approve → loan note → audit check) can fail,
+  or a wrong result can be shown.
+- **Medium:** the function works, but with a limitation or a manual workaround.
+- **Low:** rare, cosmetic, demo data only, or developer only.
+
+## AI committee and models
+
+| ID | Description | Severity | Story | Owner | Workaround |
+|---|---|---|---|---|---|
+| KI-01 | Market research and the underwriting strategist both use Gemini. If Gemini is down (503) or over the free-key limit (429), the committee fails and the application stays `applied`. The client retries once with no pause, and there is no second provider. | High | US-421, US-414 | AI | Run with `AL_COMMITTEE_MODE=stub`, or retry later |
+| KI-02 | A provider error during the market research figure extraction stops the whole committee, while a failed search or an unreadable answer falls back to the saved figures. | Medium | US-413 | AI | As KI-01 |
+| KI-03 | When the committee fails, nothing runs it again: the application stays `applied` and the borrower sees "Pending". The error is logged with the application ID. | Medium | US-313, US-414 | Core + AI | Submit the application again |
+| KI-04 | The valuation model (`gbr-1`) is trained on synthetic listings built from PPR county medians (the PPR has no floor area, bedrooms or BER). Its MAPE of 12.5% is measured on that synthetic test set, not on real sales. | Medium | US-401, US-402 | AI | The estimate is a guide; the underwriter decides |
+| KI-05 | Market figures: the agent takes the number written in the search snippets, which is not always the newest release (for example August instead of September). The saved fallback figures in `ai/research/fallback.toml` are updated by hand and get old. | Low | US-413 | AI | Every figure is stored with its source and date |
+| KI-06 | The approval likelihood is a fixed rule from LTI, LTV and DTI, not calibrated on real lending outcomes. | Low | US-405 | AI | Labelled "indicative only" wherever it is shown |
+| KI-07 | The valuation agent runs a local model (`llama3.2:3b`) on CPU, so one committee run takes about 2–3 minutes. | Low | US-421 | AI | — |
+| KI-08 | The end-to-end test needs Docker and LLM keys, so CI does not run it; it is run by hand before each review. | Low | US-605 | All | See `docs/e2e/README.md` |
+
+## Core: API, database, blockchain
+
+| ID | Description | Severity | Story | Owner | Workaround |
+|---|---|---|---|---|---|
+| KI-09 | Base APR mismatch (decision D6, open): the calculation module uses 4.00% for metrics and repayments; the loan note default is 3.90% (`AL_DEFAULT_APR_BPS`). | Medium | US-410, US-321 | Core + AI | — |
+| KI-10 | If the chain write succeeds and the Firestore write then fails (approval, funded or closed), the chain is ahead of Firestore. Logged at CRITICAL with the application ID, tokenId and tx hashes; not repaired automatically. | Medium | US-321, US-323 | Core | Repair by hand from the log |
+| KI-11 | If the mint succeeds but `recordAudit` fails, the token has no audit hash and the audit check reports `matches: false`. Logged as orphaned. | Medium | US-331, US-332 | Core | — |
+| KI-12 | Two approvals at exactly the same moment could both mint; only one status change wins, so the other token becomes KI-10. | Low | US-251, US-321 | Core | — |
+| KI-13 | After the ABI change, an old `contracts/deployments/local.json` gives `mint_failed` until the contract is deployed again. | Low | US-321, US-341 | Core | `docker compose up --build` |
+| KI-14 | Applications created before US-501 have `greenIncentive: null`. | Low | US-501 | Core | Only older demo data is affected |
+| KI-15 | Seed data: step timestamps in the stub deliberation use the real time, not the back-dated seed time; `riskTier` is set by hand (open decision, `docs/data-model.md` §5). | Low | US-604 | Core | — |
+| KI-16 | Seed data and backend tests use the stub committee (`isStub: true`), not the AI agents. | Low | US-604, US-414 | Core | Clients label stub results as placeholder advice |
+| KI-17 | Nothing moves an application to `funded` automatically; paying the appraisal fee does not change the status. | Low | US-323, US-151 | Core | The underwriter sets `funded` |
+| KI-18 | Revoked or disabled Firebase users are rejected only when their ID token expires (revocation is not checked). | Low | US-312 | Core | Tokens expire after one hour |
+
+## Payments (US-151)
+
+| ID | Description | Severity | Story | Owner | Workaround |
+|---|---|---|---|---|---|
+| KI-19 | There is no Stripe webhook: if the app closes after the payment succeeds and before it is confirmed, Stripe has the money but Firestore does not. | Medium | US-151 | Mobile + Core | Confirm is safe to repeat; the app retries it on next open |
+| KI-20 | Two payments started in parallel and both paid: one is recorded, the other gets 409 and a WARNING log; the refund is manual. | Low | US-151 | Core | Refund in the Stripe dashboard |
+| KI-21 | Not yet run against real Stripe test keys; only the fake provider and the emulators were tested. | Medium | US-151 | Core | — |
+
+## Mobile app and web portal
+
+| ID | Description | Severity | Story | Owner | Workaround |
+|---|---|---|---|---|---|
+| — | To be filled by the Mobile and Web leads before the final submission. | | | Mobile, Web | |

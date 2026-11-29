@@ -133,6 +133,12 @@ approve → loan note minted → audit hash checked) and writes a report to `doc
 Docker, so CI does not run it; it is run and recorded before each sprint review. See
 [docs/e2e/README.md](docs/e2e/README.md).
 
+## Known issues
+
+Functions that do not work fully to specification, with severity, affected story and owner:
+[docs/known-issues.md](docs/known-issues.md) (US-607). Add a row when you find one; remove it
+when it is fixed.
+
 ## Rules for everyone
 
 - Work on a branch, open a pull request, get one review before merging to `main` (Definition of Done).
