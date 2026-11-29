@@ -2,6 +2,7 @@ import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../auth";
 import { useApplication } from "../hooks/useApplication";
 import AuditPackCard from "../components/AuditPackCard";
+import MessageThread from "../components/MessageThread";
 import { STATUS_LABELS } from "../types";
 import { OVER_VALUATION_THRESHOLD, comparePrice } from "../valuation";
 
@@ -278,6 +279,7 @@ export default function LoanFile() {
                 </dl>
               </Card>
             )}
+            <MessageThread applicationId={app.id} borrowerName={app.borrowerName} />
             <AuditPackCard app={app} />
           </>
         )}
