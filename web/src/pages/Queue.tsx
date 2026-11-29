@@ -87,6 +87,9 @@ export default function Queue() {
       <main className="p-6 space-y-4">
         <div className="flex flex-wrap items-end gap-4">
           <h2 className="text-lg font-semibold text-slate-900 mr-auto">Application queue</h2>
+          <Link to="/simulator" className="text-sm text-indigo-700 hover:underline">
+            Rate shock simulator →
+          </Link>
           <label className="text-xs text-slate-500">
             Status
             <select
