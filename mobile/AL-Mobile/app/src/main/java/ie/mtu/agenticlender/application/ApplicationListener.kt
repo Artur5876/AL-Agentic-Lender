@@ -12,6 +12,7 @@ import com.google.firebase.firestore.Query
 // This is the query from docs/data-model.md section 4 for borrowers.
 // AL-9 US-133: also reads the loan note, which the backend adds when the application is approved.
 // AL-53 US-502: also reads the Green Mortgage incentive, which the backend adds at submission.
+// AL-11 US-151: also reads whether the appraisal fee is paid (payment.status == "paid").
 
 // Everything the "My application" screen needs from one application document
 data class BorrowerApplication(
@@ -20,7 +21,8 @@ data class BorrowerApplication(
     val timeline: List<StatusStep>, // every status it has been in, oldest first
     val metrics: ApplicationMetrics?,
     val loanNote: LoanNote? = null, // AL-9: null until the loan note is minted
-    val greenIncentive: GreenIncentive? = null // AL-53: null for applications made before US-501
+    val greenIncentive: GreenIncentive? = null, // AL-53: null for applications made before US-501
+    val feePaid: Boolean = false // AL-11: true once the backend has saved the fee payment
 )
 
 // Starts listening. onChange is called straight away, then again on every change.
@@ -77,6 +79,8 @@ private fun toMyApplication(document: DocumentSnapshot): BorrowerApplication {
             document.get("financials") as? Map<*, *>
         ),
         // AL-53: the Green Mortgage preview (qualifies, BER, standard and discounted APR)
-        greenIncentive = greenIncentiveFromMap(document.get("greenIncentive") as? Map<*, *>)
+        greenIncentive = greenIncentiveFromMap(document.get("greenIncentive") as? Map<*, *>),
+        // AL-11: the backend sets payment = {status: "paid", paymentId} after confirming with Stripe
+        feePaid = (document.get("payment") as? Map<*, *>)?.get("status") == "paid"
     )
 }
