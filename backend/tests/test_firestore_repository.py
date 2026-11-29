@@ -110,3 +110,34 @@ def test_assign_broker_updates_application_and_decision_copies(repo):
     assert repo.get_user("nobody") is None
     with pytest.raises(NotFound):
         repo.assign_broker("AL-2026-9999", "broker-orla", now)
+
+
+def test_audit_check_matches_after_firestore_round_trip(repo):
+    """US-332: approve through the API with FirestoreRepository, read everything back from
+    the emulator, and the recomputed hash still equals the one stored at approval (catches
+    timestamp-precision or float/int changes on the way through Firestore)."""
+    from fastapi.testclient import TestClient
+    from test_mint_on_approval import APPLICATION, BORROWER, UNDERWRITER
+
+    from app.audit import audit_hash
+    from app.chain import FakeChain
+    from app.config import Settings
+    from app.decisions import build_audit_record
+    from app.main import create_app
+
+    settings = Settings(repository="firestore", auth_mode="dev",
+                        default_broker_uid="broker-ciaran", borrower_ref_salt="test-salt")
+    client = TestClient(create_app(settings, repo, chain=FakeChain()))
+    app_id = client.post("/applications", json=APPLICATION, headers=BORROWER).json()["id"]
+    r = client.post(f"/applications/{app_id}/status", json={"to": "underwriter_approved"},
+                    headers=UNDERWRITER)
+    assert r.status_code == 200, r.text
+
+    stored = repo.get_application(app_id)  # fresh read from the emulator
+    memo = repo.get_deliberation(app_id)["creditMemo"]
+    assert audit_hash(build_audit_record(stored, stored["decision"], memo)) == \
+        stored["loanNote"]["auditHash"]
+
+    body = client.get(f"/applications/{app_id}/audit-check", headers=UNDERWRITER).json()
+    assert body["matches"] is True
+    assert body["recomputedHash"] == body["storedHash"] == stored["loanNote"]["auditHash"]

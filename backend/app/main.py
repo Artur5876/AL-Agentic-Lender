@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from . import integrations
+from .audit_check import ChainUnavailable, NotMinted, check_audit
 from .auth import CurrentUser, can_read_application, get_current_user, require_role
 from .chain import ChainClient, make_chain
 from .config import Settings, get_settings
@@ -33,6 +34,7 @@ from .models import (
     AffordabilityRequest,
     ApplicationCreate,
     ApplicationOut,
+    AuditCheckOut,
     BrokerAssignment,
     ErrorResponse,
     PropertySpec,
@@ -119,6 +121,14 @@ def create_app(settings: Settings | None = None, repo: Repository | None = None,
 
     @app.exception_handler(MintFailed)
     async def _mint_failed(_: Request, exc: MintFailed):
+        return _error(502, exc.code, str(exc))
+
+    @app.exception_handler(NotMinted)
+    async def _not_minted(_: Request, exc: NotMinted):
+        return _error(409, exc.code, str(exc))
+
+    @app.exception_handler(ChainUnavailable)
+    async def _chain_unavailable(_: Request, exc: ChainUnavailable):
         return _error(502, exc.code, str(exc))
 
     @app.exception_handler(NotFound)
@@ -233,6 +243,18 @@ def create_app(settings: Settings | None = None, repo: Repository | None = None,
         updated = repo.assign_broker(app_id, broker_id, _now())
         log.info("Application %s assigned to broker %s by %s", app_id, broker_id, user.uid)
         return _to_out(updated)
+
+    @app.get("/applications/{app_id}/audit-check", response_model=AuditCheckOut,
+             tags=["applications"], responses=ERRORS,
+             summary="Recompute the audit hash from Firestore and compare it with the "
+                     "chain (US-332). Writes nothing")
+    def audit_check(app_id: str,
+                    user: CurrentUser = Depends(require_role(Actor.BROKER, Actor.UNDERWRITER))):
+        doc = repo.get_application(app_id)
+        # Same rule as GET /applications/{id}: a broker who is not assigned gets 404.
+        if doc is None or not can_read_application(user, doc):
+            raise NotFound(app_id)
+        return AuditCheckOut.model_validate(check_audit(doc, repo, chain, _now()))
 
     return app
 

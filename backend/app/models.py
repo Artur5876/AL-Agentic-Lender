@@ -110,6 +110,19 @@ class AffordabilityOut(ApiModel):
         default=True, description="Always true: an estimate, not an offer. Nothing is saved.")
 
 
+class AuditCheckOut(ApiModel):
+    """GET /applications/{id}/audit-check (US-332). Read-only; writes nothing."""
+
+    application_id: str
+    token_id: int = Field(description="LoanNote token ID from application.loanNote.")
+    recomputed_hash: str = Field(
+        description="SHA-256 (64 hex) of the audit record rebuilt from Firestore now.")
+    stored_hash: str | None = Field(description="loanNote.auditHash saved at approval.")
+    on_chain_hash: str = Field(description="LoanNote.getAuditHash(tokenId), 64 hex, no 0x.")
+    matches: bool = Field(description="recomputedHash == onChainHash.")
+    checked_at: datetime
+
+
 class StatusChange(ApiModel):
     to: Status
     reason: str | None = Field(default=None, max_length=1000)
