@@ -127,6 +127,40 @@ class AuditCheckOut(ApiModel):
     checked_at: datetime
 
 
+class StressResultOut(ApiModel):
+    shock_bps: int
+    monthly_repayment: float
+    dti: float | None = Field(description="None when gross annual income is 0.")
+    breach: bool = Field(description="dti above dtiLimit (calc module check). "
+                                     "False when dti is None.")
+
+
+class StressApplicationOut(ApiModel):
+    application_id: str
+    status: Status
+    results: list[StressResultOut]
+
+
+class StressScenarioOut(ApiModel):
+    shock_bps: int
+    breaches: int
+    dti_unavailable: int = Field(description="Applications with dti None (income 0).")
+    average_dti: float | None = Field(
+        description="Mean dti, skipping None; None when no application has a dti.")
+    average_monthly_repayment: float | None = Field(
+        description="Mean monthlyRepayment over all applications; None when there are none.")
+
+
+class StressTestOut(ApiModel):
+    """POST /stress-test (US-241). Read-only; writes nothing."""
+
+    dti_limit: float = Field(description="max_dti from the calculation module.")
+    checked_at: datetime
+    application_count: int
+    scenarios: list[StressScenarioOut]
+    applications: list[StressApplicationOut]
+
+
 class StatusChange(ApiModel):
     to: Status
     reason: str | None = Field(default=None, max_length=1000)

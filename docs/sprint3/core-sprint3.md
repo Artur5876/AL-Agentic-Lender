@@ -24,6 +24,7 @@ verified** this sprint (section b).
 | US-601 | Shared GitHub repository | AL-54 | **Done** | In use since Sprint 1 |
 | US-602 | Automatic tests on GitHub | AL-55 | **Done** | CI now also runs Hardhat tests and mobile unit tests (6 jobs) |
 | US-603 | Keep keys out of GitHub | AL-56 | **Done** | `.gitignore` for keys and bytecode, 18 tracked `.pyc` removed, `.env.example` updated |
+| US-241 | Portfolio stress test (backend for W-06) | AL-23 | **Done (Core side)** | `POST /stress-test`, calc module at +0/+100/+200/+300 bps, writes nothing. Page is W-06 (Web) |
 
 "Done" means the acceptance criteria pass in the tests below. The GitHub Actions run itself is
 seen on the pull request, not here.
@@ -254,6 +255,43 @@ seen on the pull request, not here.
 | TC-604-02 | Seed with `--chain` (Hardhat node, 29 Nov) | Tokens 1–3 for -0115 / -0108 / -0099; audit check `matches: true`; chainStatus = onChainStatus | Pass |
 | TC-604-03 | Seed with `--chain` in Docker | As TC-604-02 | Pass (Docker step 2) |
 | TC-604-04 | Real-chain tests with `-W error::UserWarning` | No `MismatchedABI` warning | Pass |
+
+### US-241 Portfolio stress test (Core backend for W-06)
+
+- **Wire frame:** W-06 (stress-testing page, Web). Core provides the endpoint only.
+- **Design:** `POST /stress-test`, underwriter only (`require_role(underwriter)`, same token check as
+  every other endpoint). New module `backend/app/stress_test.py`: loads every application with
+  the new read-only `Repository.list_applications()`, skips `declined` and `closed`, and for
+  each one calls `integrations.shocked_metrics(application, shock)`, which is the calculation
+  module's `MortgageCalculator.compute_metrics(Application.from_dict(app), rate_shock_bps=shock)`
+  for shocks 0, 100, 200, 300. DTI limit = the module's `max_dti` (`integrations.max_dti()`).
+  Response `{dtiLimit, checkedAt, applicationCount, scenarios[], applications[]}` (see
+  `docs/api.md`).
+- **Implementation notes:** no rate or DTI maths in the backend. `breach` uses the module's own
+  `checks.dtiOk`. The only arithmetic in Core is counting breaches and averaging the module's
+  figures for the summary rows. Recomputed from `financials`; the stored `metrics` are ignored
+  (tested). Zero income: `dti: null`, never a breach, counted in `dtiUnavailable`, skipped by
+  `averageDti`. Writes nothing to Firestore or the chain; no LLM.
+
+| TC | Steps | Expected | Actual |
+|---|---|---|---|
+| TC-241-01 | No token / 11 malformed tokens | 401 `unauthenticated` | Pass (added to the auth matrix, 12 cases) + `test_no_token_is_401` |
+| TC-241-02 | Borrower, broker | 403 `forbidden` | Pass (2 cases) |
+| TC-241-03 | Portfolio with 4 open + 1 declined + 1 closed | 4 listed, declined and closed left out, shape exact, 4 scenarios in order | Pass |
+| TC-241-04 | Compare every result with `MortgageCalculator.compute_metrics(..., rate_shock_bps)` | `monthlyRepayment`, `dti`, `breach` equal | Pass |
+| TC-241-05 | Overwrite stored `metrics` with nonsense | Results still from `financials` | Pass |
+| TC-241-06 | Scenario rows vs application rows | `breaches`, `dtiUnavailable`, averages agree | Pass |
+| TC-241-07 | Repayment and DTI as shock rises | Never go down (per application and averages); breaches never go down | Pass |
+| TC-241-08 | Tight application (income 62k, debts 400) | No breach at 0 bps, breach from +100 (DTI 0.387 → 0.4255) | Pass |
+| TC-241-09 | Income 0 | `dti: null`, `breach: false`, `dtiUnavailable: 1` in every scenario | Pass |
+| TC-241-10 | Repository (applications, decisions, deliberations) before vs after | Unchanged | Pass |
+| TC-241-11 | Empty portfolio | `applicationCount: 0`, averages `null` | Pass |
+| TC-241-12 | Firestore emulator: create 3 apps, read back, stress them | Calc-module figures; declined left out; every stored application unchanged | Pass (separate emulator on port 8095, 29 Nov) |
+| TC-241-13 | By hand, read-only, against the seeded emulator (7 W-02 applications, after the Docker run) | 4 open (-0108, -0112, -0117, -0121); 0 breaches at every shock; average DTI 0.2334 → 0.3124; nothing changed | Pass |
+
+Commands: `cd backend && .venv/bin/python -m pytest -q tests/test_stress_test.py` → 13 passed,
+1 skipped (emulator test). Emulator: 19 passed (`test_stress_test.py` + `test_firestore_repository.py`).
+Whole backend: 396 passed, 12 skipped.
 
 ### US-602 / US-603 / US-341 housekeeping (Core)
 

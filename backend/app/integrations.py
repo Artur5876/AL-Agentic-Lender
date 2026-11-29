@@ -69,6 +69,21 @@ def affordability(buyer_type: str, gross_annual_income: float, monthly_debts: fl
     }
 
 
+def max_dti() -> float:
+    """The calculation module's DTI limit (US-241 uses it as the breach threshold)."""
+    return _calculator.limits.max_dti
+
+
+def shocked_metrics(application: dict, rate_shock_bps: int) -> dict:
+    """Calculation module (US-410) with the rate raised by rate_shock_bps (US-241).
+
+    Recomputed from the stored financials, not from application["metrics"]. Same shape as
+    compute_metrics: monthlyRepayment, dti (None when income is 0), checks.dtiOk, ...
+    """
+    return _calculator.compute_metrics(Application.from_dict(application),
+                                       rate_shock_bps=rate_shock_bps).to_dict()
+
+
 # ---------------------------------------------------------------------------
 # AI underwriting committee (US-313 Core side, US-414 AI lead)
 #

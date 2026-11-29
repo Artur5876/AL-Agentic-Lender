@@ -118,6 +118,7 @@ underwriters get `role` set by the seed script.
 | `POST /applications/{id}/status` | per state machine | `{ "to": "<status>", "reason": "..." }`. **`underwriter_approved` also mints the loan note** (see below) | US-302, US-251, US-331 |
 | `POST /applications/{id}/broker` | underwriter | `{ "brokerId": "<broker uid>" }` → the updated application. Assigns or changes the broker; status unchanged. `400 bad_broker` if that UID is not a broker | US-304 |
 | `GET /applications/{id}/audit-check` | assigned broker, underwriter | Recompute the audit hash from Firestore and compare it with the chain → `matches` (see below). Writes nothing | US-332 |
+| `POST /stress-test` | underwriter | Repayment and DTI of every open application at +0/+100/+200/+300 bps, from the calculation module (see below). Writes nothing | US-241 |
 
 ### Who may call what (US-312)
 
@@ -136,6 +137,7 @@ and project, via the Firebase Admin SDK), then reads the role from the `role` cl
 | `POST /applications/{id}/status` → `funded`, `closed` | 401 | 403 `actor_not_allowed` | 403 `actor_not_allowed` | **200** (if allowed) · 409 `no_loan_note` · 502 `chain_failed` |
 | `POST /applications/{id}/broker` | 401 | 403 `forbidden` | 403 `forbidden` | **200** · 404 unknown id · 400 `bad_broker` |
 | `GET /applications/{id}/audit-check` | 401 | 403 `forbidden` | **200** assigned · 404 others | **200** any |
+| `POST /stress-test` | 401 | 403 `forbidden` | 403 `forbidden` | **200** |
 | `applied` → `ai_deliberated` | — | — | — | — (system only, automatic, US-313) |
 
 - **404 instead of 403** for files you may not see is deliberate, so application IDs cannot be
@@ -143,7 +145,7 @@ and project, via the Firebase Admin SDK), then reads the role from the `role` cl
 - Status changes are checked by the state machine (`backend/app/lifecycle.py`): 409 if the move is
   not possible from the current status, 403 if your role may not make it, 422 if a reason is missing.
 - Every 401 response carries the header `WWW-Authenticate: Bearer`.
-- Tested in `backend/tests/test_auth.py`: every protected endpoint (7) × (no token, 11 kinds of
+- Tested in `backend/tests/test_auth.py`: every protected endpoint (8) × (no token, 11 kinds of
   malformed token), wrong-role and right-role cases, and real ID tokens from the Auth emulator.
 
 Live lists (pipeline, "my applications", status timeline) are **not** API calls: read Firestore
@@ -279,6 +281,44 @@ with `LoanNote.getAuditHash(tokenId)`. It writes nothing.
 - Hashes are 64 lowercase hex characters, no `0x`.
 - `409 not_minted`: the application has no loan note (not approved yet, or declined).
 - `502 chain_unavailable`: the chain could not be read; nothing was changed, try again.
+
+### Portfolio stress test (US-241, web W-06)
+
+`POST /stress-test` (underwriter only, no body). For every application whose status is **not**
+`declined` or `closed`, the API recomputes the monthly repayment and DTI from the stored
+`financials` with the calculation module (`MortgageCalculator.compute_metrics(...,
+rate_shock_bps=…)`) at +0, +100, +200 and +300 bps on the base APR. The stored `metrics` are
+not used. It writes nothing (no Firestore, no chain) and calls no LLM.
+
+```json
+{ "dtiLimit": 0.4, "checkedAt": "2026-11-29T17:44:05.889139Z", "applicationCount": 4,
+  "scenarios": [
+    { "shockBps": 0,   "breaches": 0, "dtiUnavailable": 1, "averageDti": 0.2618, "averageMonthlyRepayment": 1438.21 },
+    { "shockBps": 100, "breaches": 1, "dtiUnavailable": 1, "averageDti": 0.288,  "averageMonthlyRepayment": 1617.17 },
+    { "shockBps": 200, "breaches": 1, "dtiUnavailable": 1, "averageDti": 0.3157, "averageMonthlyRepayment": 1806.14 },
+    { "shockBps": 300, "breaches": 1, "dtiUnavailable": 1, "averageDti": 0.3447, "averageMonthlyRepayment": 2004.22 } ],
+  "applications": [
+    { "applicationId": "AL-2026-0002", "status": "ai_deliberated",
+      "results": [ { "shockBps": 0,   "monthlyRepayment": 1599.34, "dti": 0.387,  "breach": false },
+                   { "shockBps": 100, "monthlyRepayment": 1798.35, "dti": 0.4255, "breach": true },
+                   { "shockBps": 200, "monthlyRepayment": 2008.49, "dti": 0.4662, "breach": true },
+                   { "shockBps": 300, "monthlyRepayment": 2228.76, "dti": 0.5088, "breach": true } ] } ] }
+```
+
+(Real output from the test portfolio in `backend/tests/test_stress_test.py`; only one of the four
+applications is shown.)
+
+- `dtiLimit` is the calculation module's `max_dti` (0.40). `breach` = the module's own DTI check
+  fails (`dti > dtiLimit`).
+- `dti` is `null` when gross annual income is 0. Those results are never a breach, are counted in
+  `dtiUnavailable`, and are left out of `averageDti`. `averageMonthlyRepayment` includes every
+  application (the repayment is still defined).
+- `averageDti` / `averageMonthlyRepayment` are `null` when there is nothing to average (no open
+  applications, or every DTI is `null`).
+- Fractions, not percentages. Applications are sorted by `applicationId`; `scenarios` and each
+  `results` list are always in the order 0, 100, 200, 300.
+- `dti` here is the DTI at the shocked rate; it is not the `stressedDti` stored in `metrics`
+  (that one is base rate + the module's fixed 2 % stress buffer).
 
 ## 4. Errors — always the same shape
 

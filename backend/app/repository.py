@@ -11,6 +11,7 @@ Documents are stored in the Firestore format from docs/data-model.md (camelCase 
 
 from __future__ import annotations
 
+import copy
 import os
 import threading
 import uuid
@@ -57,6 +58,7 @@ def new_application_doc(
 class Repository(Protocol):
     def create_application(self, data: dict, actor_uid: str, now: datetime) -> dict: ...
     def get_application(self, app_id: str) -> dict | None: ...
+    def list_applications(self) -> list[dict]: ...
     def change_status(
         self, app_id: str, target: Status, actor: Actor, actor_uid: str,
         reason: str | None, now: datetime,
@@ -104,6 +106,11 @@ class InMemoryRepository:
         with self._lock:
             doc = self._apps.get(app_id)
             return {"id": app_id, **doc} if doc else None
+
+    def list_applications(self) -> list[dict]:
+        """Every application, read-only copies (US-241 stress test)."""
+        with self._lock:
+            return [copy.deepcopy({"id": k, **v}) for k, v in self._apps.items()]
 
     def change_status(self, app_id, target, actor, actor_uid, reason, now) -> dict:
         with self._lock:  # check + write happen as one step
@@ -259,6 +266,11 @@ class FirestoreRepository:
     def get_application(self, app_id: str) -> dict | None:
         snap = self._db.collection("applications").document(app_id).get()
         return {"id": snap.id, **snap.to_dict()} if snap.exists else None
+
+    def list_applications(self) -> list[dict]:
+        """Every application (US-241 stress test). Reads only."""
+        return [{"id": snap.id, **snap.to_dict()}
+                for snap in self._db.collection("applications").stream()]
 
     def change_status(self, app_id, target, actor, actor_uid, reason, now) -> dict:
         db, fs = self._db, self._fs
