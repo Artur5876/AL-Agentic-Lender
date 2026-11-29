@@ -1,6 +1,7 @@
 import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../auth";
 import { useApplication } from "../hooks/useApplication";
+import AuditPackCard from "../components/AuditPackCard";
 import { STATUS_LABELS } from "../types";
 import { OVER_VALUATION_THRESHOLD, comparePrice } from "../valuation";
 
@@ -251,6 +252,7 @@ export default function LoanFile() {
                 </dl>
               </Card>
             )}
+            <AuditPackCard app={app} />
           </>
         )}
       </main>

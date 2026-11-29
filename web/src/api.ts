@@ -32,3 +32,20 @@ export async function decide(applicationId: string, to: DecisionOutcome, reason?
     throw new Error(message);
   }
 }
+
+/** GET /applications/{id}/audit-check: the API reads the hash from the chain and compares it (US-331). */
+export interface AuditCheck {
+  onChainHash: string | null;
+  storedHash: string | null;
+  matches: boolean;
+  checkedAt: string;
+}
+
+export async function getAuditCheck(applicationId: string): Promise<AuditCheck> {
+  const token = await auth.currentUser?.getIdToken();
+  const res = await fetch(`${API_URL}/applications/${encodeURIComponent(applicationId)}/audit-check`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) throw new Error(`Audit check failed (${res.status}).`);
+  return (await res.json()) as AuditCheck;
+}
