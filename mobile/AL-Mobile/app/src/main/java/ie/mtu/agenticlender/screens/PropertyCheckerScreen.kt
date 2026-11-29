@@ -24,13 +24,7 @@ import kotlinx.coroutines.tasks.await
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PropertyCheckerScreen(
-    onContinue: (ValuationDraft) -> Unit,
-    // AL-8 / AL-7: opens the "My application" screen. Empty by default so old calls still work.
-    onViewApplication: () -> Unit = {},
-    // AL-3 US-111: opens the borrowing estimate screen. Empty by default so old calls still work.
-    onEstimate: () -> Unit = {},
-    // AL-12 US-161: opens the support request form. Empty by default so old calls still work.
-    onSupport: () -> Unit = {}
+    onContinue: (ValuationDraft) -> Unit
 ) {
 
     var county by remember { mutableStateOf("") }
@@ -118,25 +112,8 @@ fun PropertyCheckerScreen(
             .padding(16.dp)
     ) {
 
-        Text(
-            text = "Property Checker",
-            style = MaterialTheme.typography.headlineMedium
-        )
-
-        // AL-8 / AL-7: a borrower who has already applied can check their application here
-        TextButton(onClick = onViewApplication) {
-            Text("View my application")
-        }
-
-        // AL-3 US-111: check how much you could borrow before applying
-        TextButton(onClick = onEstimate) {
-            Text("How much could I borrow?")
-        }
-
-        // AL-12 US-161: ask the team for help
-        TextButton(onClick = onSupport) {
-            Text("Get help")
-        }
+        // The title is in the app's top bar, and "My application", "Estimate" and "Help"
+        // are in the bottom bar (navigation/AppNavigation.kt), so they aren't repeated here.
 
         Spacer(modifier = Modifier.height(16.dp))
 

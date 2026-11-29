@@ -20,9 +20,11 @@ import kotlinx.coroutines.launch
 // AL-12 US-161 Submit a support request:
 // a form with a category and a description, saved in Firestore,
 // then an automatic acknowledgement with a reference number.
+// The title "Get help" is in the app's top bar (navigation/AppNavigation.kt).
 @Composable
 fun SupportRequestScreen(
-    onBack: () -> Unit = {}
+    // AL-13 US-162: opens the "Rate our service" screen
+    onRateService: () -> Unit = {}
 ) {
     var category by remember { mutableStateOf("") }       // category code, e.g. "payment"
     var description by remember { mutableStateOf("") }
@@ -38,13 +40,6 @@ fun SupportRequestScreen(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        Text("Get help", style = MaterialTheme.typography.headlineMedium)
-
-        TextButton(onClick = onBack) {
-            Text("← Back")
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-
         // After sending: show the acknowledgement instead of the form
         if (reference.isNotEmpty()) {
             Acknowledgement(
@@ -82,6 +77,15 @@ fun SupportRequestScreen(
                     }
                 }
             )
+        }
+
+        // AL-13 US-162: a link to leave a rating, under the form or the acknowledgement
+        Spacer(modifier = Modifier.height(24.dp))
+        HorizontalDivider()
+        Spacer(modifier = Modifier.height(8.dp))
+        Text("Happy with our service? Let us know.")
+        TextButton(onClick = onRateService) {
+            Text("★ Rate our service")
         }
     }
 }

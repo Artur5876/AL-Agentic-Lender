@@ -30,10 +30,8 @@ import kotlinx.coroutines.tasks.await
 // The borrower enters their details; the backend (POST /affordability) works out the
 // indicative maximum loan, LTI and LTV, and this screen shows them.
 @Composable
-fun BorrowingEstimateScreen(
-    // Goes back to the screen you came from. Empty by default so old calls still work.
-    onBack: () -> Unit = {}
-) {
+// The title is in the app's top bar (navigation/AppNavigation.kt), so it isn't repeated here.
+fun BorrowingEstimateScreen() {
     // What the borrower has typed (kept as text, turned into numbers when they press the button)
     var buyerType by remember { mutableStateOf("") }
     var income by remember { mutableStateOf("") }
@@ -53,9 +51,6 @@ fun BorrowingEstimateScreen(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        Text("How much could I borrow?", style = MaterialTheme.typography.headlineMedium)
-        TextButton(onClick = onBack) { Text("← Back") }
-        Spacer(modifier = Modifier.height(8.dp))
 
         // Buyer type: first-time buyers can borrow a bigger multiple of income
         Text("Buyer type", style = MaterialTheme.typography.titleMedium)

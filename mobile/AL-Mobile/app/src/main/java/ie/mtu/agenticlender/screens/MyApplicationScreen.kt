@@ -32,11 +32,9 @@ import ie.mtu.agenticlender.application.upcomingStatuses
 // - AL-8 US-132: the application's lifecycle state, with a timeline and timestamps, updating live
 // - AL-7 US-131: LTV and DTI with a one-line explanation each, "Pending" until the AI committee is done
 // - AL-9 US-133: the digital loan note, shown once it has been minted
+// The title is in the app's top bar (navigation/AppNavigation.kt), so it isn't repeated here.
 @Composable
-fun MyApplicationScreen(
-    // Goes back to the screen you came from. Empty by default so old calls still work.
-    onBack: () -> Unit = {}
-) {
+fun MyApplicationScreen() {
     var application by remember { mutableStateOf<BorrowerApplication?>(null) }
     var loading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf("") }
@@ -63,14 +61,6 @@ fun MyApplicationScreen(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        Text("My Application", style = MaterialTheme.typography.headlineMedium)
-
-        // Back to the Property Checker or Loan Application, whichever you came from
-        TextButton(onClick = onBack) {
-            Text("← Back")
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-
         // A local copy, so Kotlin knows it can't change while we use it
         val current = application
 

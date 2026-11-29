@@ -51,6 +51,9 @@ dependencies {
 
     implementation("androidx.navigation:navigation-compose:2.8.8")
 
+    // Material icons for the top bar back arrow and the bottom bar tabs (Home, List, Search, Info)
+    implementation("androidx.compose.material:material-icons-core:1.7.8")
+
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
