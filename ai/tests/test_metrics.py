@@ -113,7 +113,8 @@ def test_zero_income_fails_checks():
 
 def test_to_dict_has_backend_keys():
     d = calc.compute_metrics(sample_application()).to_dict()
-    assert {"lti", "ltv", "dti", "stressedDti", "monthlyRepayment", "checks"} == d.keys()
+    assert {"lti", "ltv", "dti", "stressedDti", "monthlyRepayment", "checks",
+            "approvalLikelihood"} == d.keys()
 
 
 def test_from_dict_reads_every_field():

@@ -115,7 +115,8 @@ def test_submit_creates_applied_application(client):
     assert app["brokerId"] == "broker-ciaran"
     assert app["statusHistory"][0]["status"] == "applied"
     assert set(app["metrics"]) == {"lti", "ltv", "dti", "stressedDti",
-                                   "monthlyRepayment", "checks"}
+                                   "monthlyRepayment", "checks", "approvalLikelihood"}
+    assert app["metrics"]["approvalLikelihood"]["indicative"] is True   # US-405
 
 
 def test_references_are_sequential(client):
