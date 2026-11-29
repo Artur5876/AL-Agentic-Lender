@@ -39,10 +39,19 @@ from .models import (
     AuditCheckOut,
     BrokerAssignment,
     ErrorResponse,
+    PaymentOut,
+    PaymentStartOut,
     PropertySpec,
     StatusChange,
     StressTestOut,
     ValuationOut,
+)
+from .payments import (
+    PaymentError,
+    PaymentProvider,
+    confirm_payment,
+    make_payments,
+    start_payment,
 )
 from .repository import FirestoreRepository, InMemoryRepository, NotFound, Repository
 from .stress_test import run_stress_test
@@ -52,7 +61,7 @@ log = logging.getLogger("al")
 ERRORS = {
     400: {"model": ErrorResponse}, 401: {"model": ErrorResponse}, 403: {"model": ErrorResponse},
     404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}, 422: {"model": ErrorResponse},
-    502: {"model": ErrorResponse},
+    502: {"model": ErrorResponse}, 503: {"model": ErrorResponse},
 }
 
 _TRANSITION_STATUS = {
@@ -79,12 +88,15 @@ def _to_out(doc: dict) -> ApplicationOut:
 
 def create_app(settings: Settings | None = None, repo: Repository | None = None,
                committee: Committee = default_committee,
-               chain: ChainClient | None = None) -> FastAPI:
-    """`committee` and `chain` can be replaced in tests. Production uses
-    integrations.run_committee and the chain from AL_CHAIN_MODE."""
+               chain: ChainClient | None = None,
+               payments: PaymentProvider | None = None) -> FastAPI:
+    """`committee`, `chain` and `payments` can be replaced in tests. Production uses
+    integrations.run_committee, the chain from AL_CHAIN_MODE and AL_PAYMENT_MODE."""
     settings = settings or get_settings()
     if chain is None:
         chain = make_chain(settings)
+    if payments is None:
+        payments = make_payments(settings)
     if repo is None:
         repo = (FirestoreRepository(settings.firebase_project_id)
                 if settings.repository == "firestore" else InMemoryRepository())
@@ -142,6 +154,10 @@ def create_app(settings: Settings | None = None, repo: Repository | None = None,
     @app.exception_handler(ChainUnavailable)
     async def _chain_unavailable(_: Request, exc: ChainUnavailable):
         return _error(502, exc.code, str(exc))
+
+    @app.exception_handler(PaymentError)
+    async def _payment_error(_: Request, exc: PaymentError):
+        return _error(exc.status_code, exc.code, str(exc))
 
     @app.exception_handler(NotFound)
     async def _not_found(_: Request, exc: NotFound):
@@ -273,6 +289,33 @@ def create_app(settings: Settings | None = None, repo: Repository | None = None,
         if doc is None or not can_read_application(user, doc):
             raise NotFound(app_id)
         return AuditCheckOut.model_validate(check_audit(doc, repo, chain, _now()))
+
+    def _own_application(app_id: str, user: CurrentUser) -> dict:
+        """US-151: same access rule as GET /applications/{id} (others' files are 404)."""
+        doc = repo.get_application(app_id)
+        if doc is None or not can_read_application(user, doc):
+            raise NotFound(app_id)
+        return doc
+
+    @app.post("/applications/{app_id}/payments", response_model=PaymentStartOut,
+              status_code=201, tags=["payments"], responses=ERRORS,
+              summary="Borrower starts the EUR 95 fast-track appraisal fee: creates a Stripe "
+                      "(test mode) PaymentIntent (US-151). Writes nothing")
+    def start_fee_payment(app_id: str,
+                          user: CurrentUser = Depends(require_role(Actor.BORROWER))):
+        return PaymentStartOut.model_validate(
+            start_payment(_own_application(app_id, user), user, payments))
+
+    @app.post("/applications/{app_id}/payments/{payment_id}/confirm",
+              response_model=PaymentOut, tags=["payments"], responses=ERRORS,
+              summary="Check the payment with Stripe and, if it succeeded, record it (US-151). "
+                      "Repeating it returns the same record")
+    def confirm_fee_payment(app_id: str, payment_id: str,
+                            user: CurrentUser = Depends(require_role(Actor.BORROWER))):
+        doc = _own_application(app_id, user)
+        stored = confirm_payment(doc, payment_id, payments, repo, _now())
+        fields = {k: v for k, v in stored.items() if k != "id"}
+        return PaymentOut.model_validate({**fields, "paymentId": stored["id"]})
 
     @app.post("/stress-test", response_model=StressTestOut,
               tags=["portfolio"], responses=ERRORS,

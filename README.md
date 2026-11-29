@@ -67,6 +67,22 @@ python -m valuation.generate   # synthetic listings -> data/listings.csv
 python -m valuation.train      # model.joblib + data/metrics.json (MAE vs county baseline)
 ```
 
+### Stripe test keys (fast-track fee, US-151)
+
+Payments run in Stripe **test mode only**. In the Stripe dashboard switch on "Test mode", open
+Developers → API keys, and put both keys in the git-ignored root `.env` (Docker) — or export them
+in the shell for a local `uvicorn` run:
+
+```bash
+STRIPE_SECRET_KEY=sk_test_...       # must start with sk_test_
+STRIPE_PUBLISHABLE_KEY=pk_test_...  # must start with pk_test_
+AL_PAYMENT_MODE=stripe              # "fake" = in-memory provider, tests only
+```
+
+Without test keys (or with live keys) the payment endpoints answer `503 payments_not_configured`;
+everything else works. Test card: `4242 4242 4242 4242`, any future date, any CVC. Never commit
+the keys; the backend never prints them.
+
 ### Seed demo data (after the emulators are running)
 
 ```bash

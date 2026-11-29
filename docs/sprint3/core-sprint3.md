@@ -25,6 +25,7 @@ verified** this sprint (section b).
 | US-602 | Automatic tests on GitHub | AL-55 | **Done** | CI now also runs Hardhat tests and mobile unit tests (6 jobs) |
 | US-603 | Keep keys out of GitHub | AL-56 | **Done** | `.gitignore` for keys and bytecode, 18 tracked `.pyc` removed, `.env.example` updated |
 | US-241 | Portfolio stress test (backend for W-06) | AL-23 | **Done (Core side)** | `POST /stress-test`, calc module at +0/+100/+200/+300 bps, writes nothing. Page is W-06 (Web) |
+| US-151 | Fast-track appraisal fee (backend for M-06) | AL-11 | **Done (Core side), not yet run against real Stripe** | Two endpoints, Stripe test mode, backend checks the PaymentIntent before writing; tested with the fake provider and the Firestore emulator. Screen is M-06 (Mobile) |
 
 "Done" means the acceptance criteria pass in the tests below. The GitHub Actions run itself is
 seen on the pull request, not here.
@@ -293,6 +294,59 @@ Commands: `cd backend && .venv/bin/python -m pytest -q tests/test_stress_test.py
 1 skipped (emulator test). Emulator: 19 passed (`test_stress_test.py` + `test_firestore_repository.py`).
 Whole backend: 396 passed, 12 skipped.
 
+### US-151 Fast-track appraisal fee, Stripe test mode (Core backend for M-06)
+
+**What was built** (`backend/app/payments.py`, endpoints in `main.py`):
+
+- `POST /applications/{id}/payments` (borrower, own application only, same 404 rule as
+  `GET /applications/{id}`): creates a Stripe PaymentIntent for 9500 EUR cents (€95.00) with
+  automatic payment methods and metadata `applicationId` + `borrowerId`. Returns `paymentId`,
+  `clientSecret`, `publishableKey`, `amount`, `currency`. **Writes nothing.**
+- `POST /applications/{id}/payments/{paymentId}/confirm`: the backend **retrieves the intent from
+  Stripe** and only if `status == "succeeded"`, amount/currency are 9500/`eur` and
+  `metadata.applicationId` is this application, it writes `payments/{paymentId}` and
+  `applications/{id}.payment = {status: "paid", paymentId}` in **one transaction**
+  (`FirestoreRepository.record_payment`, `@firestore.transactional`, `tx.create` for the payment).
+- Errors: `409 already_paid`, `409 payment_not_allowed` (declined/closed), `409
+  payment_not_confirmed`, `502 payment_provider_unavailable`, `503 payments_not_configured`. In every
+  error case nothing is written.
+- Repeating a confirm returns the stored record and writes nothing. A **second** succeeded intent
+  on an already-paid application gets `409 already_paid` and a WARNING log with both PaymentIntent
+  IDs for a manual refund (no automatic refund).
+- Paying changes neither the application status nor the audit record. `ApplicationOut` now also
+  returns the existing `payment` field. Firestore rules unchanged (clients only read `payments`).
+
+**Keys and safety:** keys only from `STRIPE_SECRET_KEY` / `STRIPE_PUBLISHABLE_KEY` (Stripe's own
+names; the secret is a `SecretStr`). Unless they start with `sk_test_` / `pk_test_` the endpoints
+answer 503 and never call Stripe; the rest of the API still starts. Error messages give only the
+Stripe exception class, never the key. `AL_PAYMENT_MODE=fake` gives an in-memory provider; **no
+test calls Stripe**. Both keys are in `.env.example` (empty) and passed to the API in
+`docker-compose.yml`. `stripe==17.1.0` is pinned in `backend/requirements.txt`.
+
+**Tests** (`tests/test_payments.py`, 33 tests, plus 2 rows in the `test_auth.py` PROTECTED matrix
+and 1 emulator test in `test_firestore_repository.py`):
+
+| Acceptance point | Test(s) |
+|---|---|
+| Start returns the 5 fields, intent has 9500/eur + metadata, nothing written | `test_start_creates_intent_and_writes_nothing` |
+| Only the owning borrower (broker/underwriter 403, other borrower 404, unknown id 404, no token 401) | `test_only_the_owner_borrower_may_pay` ×3, `test_unknown_application_is_404`, `test_auth.py` |
+| Already paid → 409 `already_paid` | `test_already_paid_is_409` |
+| Declined / closed → 409 `payment_not_allowed`, no intent created | `test_declined_and_closed_cannot_pay` ×2 |
+| Success writes payment + application together; status unchanged | `test_confirm_success_writes_payment_and_application_together`, emulator test |
+| Every non-success status writes nothing | `test_every_non_success_status_writes_nothing` ×6 |
+| Payment for another application; wrong amount/currency; unknown ID | `test_payment_for_another_application_is_rejected`, `test_wrong_amount_or_currency_is_rejected` ×2, `test_unknown_payment_id_is_rejected` |
+| Stripe down → 502, nothing written | `test_provider_down_on_start_is_502`, `test_provider_down_on_confirm_is_502_and_writes_nothing` |
+| Repeated confirm is idempotent | `test_repeated_confirm_is_idempotent`, emulator test |
+| Second succeeded intent → 409 + log with both IDs | `test_second_successful_payment_is_409_and_logged`, emulator test |
+| Audit check unaffected | `test_audit_record_and_audit_check_unaffected_by_payment` |
+| `sk_test_` / `pk_test_` guard; live key → 503 and not echoed; keys from Stripe env names | `test_stripe_provider_refuses_non_test_keys` ×6, `test_live_key_through_the_api_is_503_and_key_not_echoed`, `test_keys_come_from_stripes_env_names` |
+
+**Results (29 Nov 2026, branch `core/us-151-stripe-payments`):** backend without emulator
+**453 passed, 12 skipped**; with the Firestore + Auth emulators (separate test ports, the Docker
+stack was running) **461 passed, 5 skipped**; ruff clean; `docker compose config` valid.
+**Not done:** no run against the real Stripe test API (no test keys on this machine), and no
+PaymentSheet run on a phone. Both are needed before the demo.
+
 ### US-602 / US-603 / US-341 housekeeping (Core)
 
 - CI (`.github/workflows/ci.yml`): new `contracts` job (Node 22, `npm ci`, `npm test`) and `mobile`
@@ -310,6 +364,8 @@ Whole backend: 396 passed, 12 skipped.
 | Show `greenIncentive` and `loanNote.aprBps` (US-502, M-04 / W-03) | Mobile + Web leads | Backend ready; message with the field names drafted |
 | Audit hash check screen (W-05) and audit pack (US-253) | Web lead | Endpoint ready; message drafted |
 | Optional "Mark funded" / "Close loan" buttons | Web lead | Otherwise demoed from `/docs` |
+| Fee screen M-06: PaymentSheet + confirm call (US-151) | Mobile lead (Eoin) | Endpoints ready; message in the Step 6b report |
+| Stripe test-mode account and keys for the demo machine (US-151) | Artur | Not set yet; until then the endpoints answer 503 |
 | Final step of the end-to-end test (US-605) | Taras | `audit-check` on seeded -0115 / -0108 / -0099 returns `matches: true` |
 
 ## f) Known issues (input for US-607)
@@ -329,8 +385,16 @@ Whole backend: 396 passed, 12 skipped.
    time. `riskTier` is still set by hand (open decision in `docs/data-model.md` §5). The stub
    committee recommends `decline` for AL-2026-0112, which the underwriter conditionally approved.
 7. **The committee in the seed and tests is the stub** (`isStub: true`).
-8. **No automatic `funded`:** the state machine allows `system` to fund, but nothing triggers it
-   yet (would come with payments, US-151).
+8. **No automatic `funded`:** the state machine allows `system` to fund, but nothing triggers it.
+   Paying the fee (US-151) deliberately does not change the status.
+9. **Fee paid but never confirmed (US-151):** there is no Stripe webhook, so if the app closes
+   after PaymentSheet succeeds and before confirm, Stripe has the money but Firestore does not.
+   Confirm is safe to repeat, so the app should retry it on next open; otherwise it shows up only
+   in the Stripe dashboard.
+10. **Second payment (US-151):** two intents started in parallel and both paid gives one recorded
+    payment, a 409 for the other and a WARNING log; the refund is manual in the Stripe dashboard.
+11. **US-151 not run against real Stripe yet** (no test keys on the dev machine); only the fake
+    provider and the emulator were tested.
 
 ## g) Core input for the retrospective (for Artur to edit)
 

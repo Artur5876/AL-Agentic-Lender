@@ -45,6 +45,10 @@ services:
       AL_OLLAMA_BASE_URL: http://host.docker.internal:11434/v1
       # "agents" = real AI committee (US-414), "stub" = placeholder that needs no keys.
       AL_COMMITTEE_MODE: ${AL_COMMITTEE_MODE:-stub}
+      # Fast-track fee (US-151): Stripe TEST keys from the same .env (sk_test_ / pk_test_ only).
+      AL_PAYMENT_MODE: ${AL_PAYMENT_MODE:-stripe}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"   # needed on Linux; Docker Desktop has it built in
     volumes:

@@ -6,7 +6,7 @@ Never put real keys in this file or in .env.example.
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -51,6 +51,17 @@ class Settings(BaseSettings):
     # "agents" = the real committee in ai/committee.py (needs the LLM keys, .env.example).
     # "stub" = the rule-based placeholder in integrations.py: tests, or no keys.
     committee_mode: Literal["stub", "agents"] = "stub"
+
+    # ----- fast-track appraisal fee (US-151), Stripe TEST MODE ONLY -----
+    # "stripe" = Stripe API with the test keys below; "fake" = in-memory, no network (tests).
+    payment_mode: Literal["stripe", "fake"] = "stripe"
+    # Stripe's own variable names (no AL_ prefix). Only in .env; must be sk_test_ / pk_test_,
+    # otherwise the payment endpoints refuse with 503 payments_not_configured.
+    stripe_secret_key: SecretStr | None = Field(
+        default=None, validation_alias=AliasChoices("STRIPE_SECRET_KEY", "stripe_secret_key"))
+    stripe_publishable_key: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("STRIPE_PUBLISHABLE_KEY", "stripe_publishable_key"))
 
 
 @lru_cache
