@@ -1,11 +1,11 @@
-# US-602: run every subsystem's tests on each pull request and on pushes to main.
+# US-602: run every subsystem's tests on each pull request and on pushes to main and develop.
 # One job per folder, so a red X on the PR shows straight away which part broke.
 name: CI
 
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, develop]   # develop: re-test after every merge
 
 jobs:
   backend:
