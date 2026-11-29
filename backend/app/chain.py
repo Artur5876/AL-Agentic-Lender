@@ -228,7 +228,9 @@ class Web3Chain:
         receipt = self._send(self._contract.functions.mint(
             self.bank_address, principal_cents, base_apr_bps, term_years, borrower_ref,
             ber_index))
-        events = self._contract.events.LoanMinted().process_receipt(receipt)
+        from web3.logs import DISCARD  # the receipt also has Transfer/GreenDiscountApplied logs
+
+        events = self._contract.events.LoanMinted().process_receipt(receipt, errors=DISCARD)
         if not events:
             raise ChainError("Mint succeeded but no LoanMinted event was found.")
         args = events[0]["args"]

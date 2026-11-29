@@ -71,16 +71,31 @@ python -m valuation.train      # model.joblib + data/metrics.json (MAE vs county
 
 ```bash
 export FIRESTORE_EMULATOR_HOST=localhost:8080 FIREBASE_AUTH_EMULATOR_HOST=localhost:9099
-python scripts/seed_emulator.py
+backend/.venv/bin/python scripts/seed_emulator.py           # Firestore + Auth only
+backend/.venv/bin/python scripts/seed_emulator.py --chain   # + real loan notes (needs the chain)
 ```
 
-Creates fictional users (password `al-demo-pass`, emulator only) and the 7 applications from mock-up W-02:
+`--chain` needs anvil running with LoanNote deployed (`docker compose up --build`, or
+`docker compose up anvil` + `cd contracts && npm run deploy:local`) and `AL_BORROWER_REF_SALT`
+set (in `.env` or the shell). It checks the chain before writing anything.
+
+Creates fictional users (password `al-demo-pass`, emulator only) and the 7 applications from
+mock-up W-02, one in every status (US-604). The script **wipes the emulators first** and refuses
+to run unless both emulator variables are set and the project ID starts with `demo-`.
 
 | Login | Role |
 |---|---|
 | rachel@example.com | underwriter |
 | ciaran@example.com, orla@example.com | broker |
 | aoife@example.com, sean@example.com, … | borrower |
+
+All data goes through the backend's own code, so it is consistent with what the API would write:
+`metrics` from the calculation module, `greenIncentive` (US-501), a stub AI deliberation
+(`isStub: true`) for every application past `applied`, and `decision` + `decisions/{id}` for
+decided ones. With `--chain`, AL-2026-0115 (approved), -0108 (funded) and -0099 (closed, BER B3,
+green rate 3.65 %) are minted through the real approval and US-323 paths, so their
+`GET /applications/{id}/audit-check` returns `matches: true`. **Without `--chain` they have
+`loanNote: null`** (the script prints a warning); no made-up hashes are ever written.
 
 ## Tests
 
