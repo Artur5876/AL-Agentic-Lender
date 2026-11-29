@@ -41,9 +41,11 @@ from .models import (
     ErrorResponse,
     PropertySpec,
     StatusChange,
+    StressTestOut,
     ValuationOut,
 )
 from .repository import FirestoreRepository, InMemoryRepository, NotFound, Repository
+from .stress_test import run_stress_test
 
 log = logging.getLogger("al")
 
@@ -271,6 +273,13 @@ def create_app(settings: Settings | None = None, repo: Repository | None = None,
         if doc is None or not can_read_application(user, doc):
             raise NotFound(app_id)
         return AuditCheckOut.model_validate(check_audit(doc, repo, chain, _now()))
+
+    @app.post("/stress-test", response_model=StressTestOut,
+              tags=["portfolio"], responses=ERRORS,
+              summary="Repayment and DTI of every open application at +0/+100/+200/+300 bps "
+                      "(US-241). Writes nothing")
+    def stress_test(user: CurrentUser = Depends(require_role(Actor.UNDERWRITER))):
+        return StressTestOut.model_validate(run_stress_test(repo.list_applications(), _now()))
 
     return app
 

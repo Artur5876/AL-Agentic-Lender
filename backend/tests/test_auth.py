@@ -82,6 +82,8 @@ PROTECTED = [
     # US-332; its 403/404/409/502 cases are in test_audit_check.py
     pytest.param("GET", "/applications/{id}/audit-check", None,
                  id="GET /applications/{id}/audit-check"),
+    # US-241; its 403 and result cases are in test_stress_test.py
+    pytest.param("POST", "/stress-test", None, id="POST /stress-test"),
 ]
 
 
