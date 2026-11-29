@@ -127,6 +127,12 @@ Run each from its own folder: the Python import paths are set in that folder's `
 For the mobile tests, set `ANDROID_HOME` (e.g. `~/Android/Sdk`) or open the project once in Android Studio.
 GitHub Actions runs all of them, plus the web build, on every pull request (`.github/workflows/ci.yml`).
 
+**End-to-end test (US-605).** With the Docker stack running and seeded,
+`python scripts/e2e_main_scenario.py --agents` runs the main scenario (apply → AI committee →
+approve → loan note minted → audit hash checked) and writes a report to `docs/e2e/`. It needs
+Docker, so CI does not run it; it is run and recorded before each sprint review. See
+[docs/e2e/README.md](docs/e2e/README.md).
+
 ## Rules for everyone
 
 - Work on a branch, open a pull request, get one review before merging to `main` (Definition of Done).
