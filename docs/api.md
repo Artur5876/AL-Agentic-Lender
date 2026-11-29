@@ -206,6 +206,26 @@ Response `201`: the stored application (`id` like `AL-2026-0122`, `status: "appl
 `stressedDti`, `monthlyRepayment` and `checks` with `ltiOk`, `ltvOk`, `dtiOk`, `stressedDtiOk`.
 `lti` and the DTI values are `null` when income is 0).
 
+**Approval likelihood (US-405, shown by the borrower app under "Your numbers"):** `metrics` also has
+`approvalLikelihood`, from the same calculation module (`ai/calc/likelihood.py`):
+
+```json
+"approvalLikelihood": { "score": 70, "band": "high", "indicative": true,
+  "note": "Indicative only: a simple rule-based score from your LTI, LTV and DTI. It is not a lending decision.",
+  "reasons": ["LTI is close to the limit (3.53 of 4.00)", "LTV is close to the limit (0.85 of 0.90)"],
+  "version": "likelihood-v1" }
+```
+
+- Rule: each ratio against its limit. At or below 80% of the limit: full points; at or below the
+  limit: part; above or unknown: 0. Points LTI 35/20, LTV 35/20, DTI 30/15 (max 100).
+- `band`: `low` if any limit is broken or the score is under 40; `high` if the score is 70+ and the
+  stressed DTI is within the limit; otherwise `medium`.
+- `reasons` say in plain words what lowered it; empty when nothing did.
+- It is **indicative only**: always show `note` next to it. It does not change the committee's or
+  the underwriter's decision. Applications submitted before US-405 have no `approvalLikelihood`.
+- `metrics` are part of the audit record (US-331), so for new applications the likelihood is
+  covered by the audit hash too.
+
 **Green Mortgage preview (US-501, shown by US-502 on M-04 / W-03):** the response also has
 `greenIncentive`, set from `property.ber`:
 
