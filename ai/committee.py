@@ -1,30 +1,15 @@
-from __future__ import annotations
-
-from datetime import UTC, datetime
-
-from agents import affordability, strategist, valuation
+from agents import affordability, market_research, strategist, valuation
 from agents.base import LLM
-from common.enums import Agent
 from llm.client import complete
+from research.search import Search, serper_search
 
 
-def market_research_placeholder() -> dict:
-    return {
-        "agent": str(Agent.MARKET_RESEARCH),
-        "model": "none",
-        "output": {},
-        "reasoning": "Market & Macro Researcher arrives in US-413 (Sprint 3).",
-        "verdict": None,
-        "stub": True,
-        "timestamp": datetime.now(UTC).isoformat(),
-    }
-
-
-def run_committee(application: dict, *, llm: LLM = complete) -> dict:
+def run_committee(application: dict, *, llm: LLM = complete,
+                  search: Search = serper_search) -> dict:
     steps = [
         affordability.assess(application, llm=llm),
         valuation.assess(application, llm=llm),
-        market_research_placeholder(),
+        market_research.assess(llm=llm, search=search),
     ]
     final = strategist.assess(steps, llm=llm)
     steps.append(final)

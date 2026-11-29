@@ -41,6 +41,7 @@ services:
       AL_CHAIN_BANK_ADDRESS: ${AL_CHAIN_BANK_ADDRESS:-}
       # LLM committee (US-421): keys from the same .env; Ollama runs on the host machine.
       AL_GROQ_API_KEY: ${AL_GROQ_API_KEY:-}
+      AL_SERPER_API_KEY: ${AL_SERPER_API_KEY:-}
       AL_GEMINI_API_KEY: ${AL_GEMINI_API_KEY:-}
       AL_OLLAMA_BASE_URL: http://host.docker.internal:11434/v1
       # "agents" = real AI committee (US-414), "stub" = placeholder that needs no keys.

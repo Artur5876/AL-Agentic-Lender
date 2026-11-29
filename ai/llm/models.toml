@@ -28,6 +28,7 @@ temperature = 0           # same figures, same explanation
 [agents.market_research]
 provider = "gemini"
 model = "gemini-3.5-flash"   # gemini-2.5-flash returns 404 for new projects
+temperature = 0           # copies figures out of search snippets
 
 [agents.underwriting_strategist]
 provider = "gemini"
