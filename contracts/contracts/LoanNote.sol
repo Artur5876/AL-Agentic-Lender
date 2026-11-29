@@ -4,7 +4,8 @@ pragma solidity ^0.8.24;
 import {AccessControl} from "@openzeppelin/contracts/access/AccessControl.sol";
 import {ERC721} from "@openzeppelin/contracts/token/ERC721/ERC721.sol";
 
-/// @title AL loan note (US-321, US-322) with audit hash (US-331) and green discount (US-501)
+/// @title AL loan note (US-321, US-322) with audit hash (US-331), green discount (US-501)
+///        and on-chain status (US-323)
 /// @notice One NFT per approved loan. Stores only loan terms and a PSEUDONYMOUS borrower
 ///         reference (bytes32 = SHA-256 of borrowerId + secret salt, computed off-chain).
 ///         No names, emails, addresses or other personal data are ever stored on-chain.
@@ -24,7 +25,7 @@ contract LoanNote is ERC721, AccessControl {
     uint8 public constant GREEN_MAX_BER_INDEX = 5; // B3 or better qualifies
     uint8 public constant MAX_BER_INDEX = 14; // G
 
-    /// Lifecycle of the note on-chain. Only Minted is set in Sprint 2 (US-323 adds the rest).
+    /// Lifecycle of the note on-chain. Forward only: Minted -> Funded -> Closed (US-323).
     enum LoanStatus {
         Minted,
         Funded,
@@ -52,12 +53,15 @@ contract LoanNote is ERC721, AccessControl {
 
     event AuditRecorded(uint256 indexed tokenId, bytes32 auditHash);
 
+    event LoanStatusChanged(uint256 indexed tokenId, LoanStatus from, LoanStatus to);
+
     /// Emitted only when the BER qualifies; aprBps = baseAprBps - GREEN_DISCOUNT_BPS.
     event GreenDiscountApplied(uint256 indexed tokenId, uint16 baseAprBps, uint16 aprBps);
 
     error InvalidLoanTerms();
     error EmptyAuditHash();
     error AuditAlreadyRecorded(uint256 tokenId);
+    error InvalidStatusChange(uint256 tokenId, LoanStatus from, LoanStatus to);
 
     uint256 private _nextTokenId = 1;
     mapping(uint256 tokenId => Loan) private _loans;
@@ -100,6 +104,16 @@ contract LoanNote is ERC721, AccessControl {
     function getLoan(uint256 tokenId) external view returns (Loan memory) {
         _requireOwned(tokenId);
         return _loans[tokenId];
+    }
+
+    /// @notice Move the note one step forward: Minted -> Funded -> Closed (US-323).
+    ///         Anything else (skipping, going back, repeating) reverts InvalidStatusChange.
+    function setStatus(uint256 tokenId, LoanStatus to) external onlyRole(MINTER_ROLE) {
+        _requireOwned(tokenId);
+        LoanStatus from = _loans[tokenId].status;
+        if (uint8(to) != uint8(from) + 1) revert InvalidStatusChange(tokenId, from, to);
+        _loans[tokenId].status = to;
+        emit LoanStatusChanged(tokenId, from, to);
     }
 
     /// @notice Store the audit hash of a loan's decision record. Write-once per token.

@@ -75,7 +75,7 @@ The document ID is the human reference, e.g. `AL-2026-0117` (matches the mock-up
 | `riskTier` | string or null | open decision | `low`, `medium`, `high`. Who sets it is not in the backlog — see section 5 |
 | `aiRecommendation` | map or null | API (US-313/414) | `decision`, `deliberationId` (= application ID), `completedAt`. Null while `applied`; set with the move to `ai_deliberated` (section 2.4) |
 | `decision` | map or null | API (US-251/252) | Latest underwriter decision: `outcome` (the status code), `reason` (null for approval), `by` (UID), `at`. Full history in `decisions` (section 2.5) |
-| `loanNote` | map or null | API (US-251/321/331) | Set only on `underwriter_approved`: `tokenId` (int), `txHash` (mint tx, `0x…`), `auditHash` (64 hex, SHA-256 of the audit record), `auditTxHash` (`0x…`), `chainStatus` (`minted`), `aprBps` (int, **final** rate from the `LoanMinted` event), `baseAprBps` (int), `greenDiscountBps` (int, 25 or 0; US-501) |
+| `loanNote` | map or null | API (US-251/321/331) | Set only on `underwriter_approved`: `tokenId` (int), `txHash` (mint tx, `0x…`), `auditHash` (64 hex, SHA-256 of the audit record), `auditTxHash` (`0x…`), `chainStatus` (`minted` → `funded` → `closed`, follows the status, US-323), `chainStatusTxHash` (`0x…`, the last `setStatus` tx; absent while `minted`), `aprBps` (int, **final** rate from the `LoanMinted` event), `baseAprBps` (int), `greenDiscountBps` (int, 25 or 0; US-501) |
 | `payment` | map or null | API (US-151) | `status`, `paymentId` — S3 |
 | `createdAt`, `updatedAt` | timestamp | API | Server time |
 

@@ -141,3 +141,28 @@ def test_audit_check_matches_after_firestore_round_trip(repo):
     body = client.get(f"/applications/{app_id}/audit-check", headers=UNDERWRITER).json()
     assert body["matches"] is True
     assert body["recomputedHash"] == body["storedHash"] == stored["loanNote"]["auditHash"]
+
+
+def test_record_chain_status_updates_only_the_chain_fields(repo):
+    """US-323: status + history + loanNote.chainStatus/chainStatusTxHash in one transaction;
+    the other loanNote fields are kept (dotted-path update)."""
+    from app.lifecycle import Actor, Status
+    app = _new_app(repo)
+    now = datetime.now(UTC)
+    repo.change_status(app["id"], Status.AI_DELIBERATED, Actor.SYSTEM, "system", None, now)
+    decision = {"outcome": "underwriter_approved", "reason": None, "by": "uw", "at": now}
+    note = {"tokenId": 7, "txHash": "0x1", "auditHash": "ab" * 32, "auditTxHash": "0x2",
+            "chainStatus": "minted", "aprBps": 365}
+    repo.record_decision(app["id"], Status.UNDERWRITER_APPROVED, Actor.UNDERWRITER, "uw", None,
+                         now, decision, {"applicationId": app["id"], **decision}, note)
+
+    repo.record_chain_status(app["id"], Status.FUNDED, Actor.UNDERWRITER, "uw", None, now,
+                             "funded", "0x3")
+
+    stored = repo.get_application(app["id"])
+    assert stored["status"] == "funded"
+    assert stored["loanNote"] == {**note, "chainStatus": "funded", "chainStatusTxHash": "0x3"}
+    with pytest.raises(InvalidTransition):  # funded -> funded refused, nothing written
+        repo.record_chain_status(app["id"], Status.FUNDED, Actor.UNDERWRITER, "uw", None, now,
+                                 "funded", "0x4")
+    assert repo.get_application(app["id"])["loanNote"]["chainStatusTxHash"] == "0x3"
