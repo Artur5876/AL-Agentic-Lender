@@ -11,6 +11,7 @@ import com.google.firebase.firestore.Query
 // so the screen updates by itself whenever the status changes (no refresh button needed).
 // This is the query from docs/data-model.md section 4 for borrowers.
 // AL-9 US-133: also reads the loan note, which the backend adds when the application is approved.
+// AL-53 US-502: also reads the Green Mortgage incentive, which the backend adds at submission.
 
 // Everything the "My application" screen needs from one application document
 data class BorrowerApplication(
@@ -18,7 +19,8 @@ data class BorrowerApplication(
     val status: String,             // current status code, e.g. "applied"
     val timeline: List<StatusStep>, // every status it has been in, oldest first
     val metrics: ApplicationMetrics?,
-    val loanNote: LoanNote? = null  // AL-9: null until the loan note is minted
+    val loanNote: LoanNote? = null, // AL-9: null until the loan note is minted
+    val greenIncentive: GreenIncentive? = null // AL-53: null for applications made before US-501
 )
 
 // Starts listening. onChange is called straight away, then again on every change.
@@ -73,6 +75,8 @@ private fun toMyApplication(document: DocumentSnapshot): BorrowerApplication {
         loanNote = loanNoteFromMaps(
             document.get("loanNote") as? Map<*, *>,
             document.get("financials") as? Map<*, *>
-        )
+        ),
+        // AL-53: the Green Mortgage preview (qualifies, BER, standard and discounted APR)
+        greenIncentive = greenIncentiveFromMap(document.get("greenIncentive") as? Map<*, *>)
     )
 }

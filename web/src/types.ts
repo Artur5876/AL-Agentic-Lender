@@ -67,6 +67,15 @@ export interface Application {
     auditTxHash?: string;
     chainStatus?: string;
   } | null;
+  // Green Mortgage preview (US-501), set by the API at submission; shown by US-502.
+  // Missing on applications made before US-501. APRs are basis points: 390 = 3.90%.
+  greenIncentive?: {
+    qualifies?: boolean;
+    ber?: string;
+    discountBps?: number;
+    baseAprBps?: number;
+    aprBps?: number;
+  } | null;
   // Null until someone decides who sets it (open decision 1 in the data model).
   riskTier?: RiskTier | null;
 }
