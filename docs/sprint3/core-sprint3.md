@@ -25,7 +25,7 @@ verified** this sprint (section b).
 | US-602 | Automatic tests on GitHub | AL-55 | **Done** | CI now also runs Hardhat tests and mobile unit tests (6 jobs) |
 | US-603 | Keep keys out of GitHub | AL-56 | **Done** | `.gitignore` for keys and bytecode, 18 tracked `.pyc` removed, `.env.example` updated |
 | US-241 | Portfolio stress test (backend for W-06) | AL-23 | **Done (Core side)** | `POST /stress-test`, calc module at +0/+100/+200/+300 bps, writes nothing. Page is W-06 (Web) |
-| US-151 | Fast-track appraisal fee (backend for M-06) | AL-11 | **Done (Core side), not yet run against real Stripe** | Two endpoints, Stripe test mode, backend checks the PaymentIntent before writing; tested with the fake provider and the Firestore emulator. Screen is M-06 (Mobile) |
+| US-151 | Fast-track appraisal fee (backend for M-06) | AL-11 | **Done (Core side)** | Two endpoints, Stripe test mode, backend checks the PaymentIntent before writing; tested with the fake provider, the Firestore emulator and live against Stripe test mode (29 Nov). Screen is M-06 (Mobile) |
 
 "Done" means the acceptance criteria pass in the tests below. The GitHub Actions run itself is
 seen on the pull request, not here.
@@ -344,8 +344,24 @@ and 1 emulator test in `test_firestore_repository.py`):
 **Results (29 Nov 2026, branch `core/us-151-stripe-payments`):** backend without emulator
 **453 passed, 12 skipped**; with the Firestore + Auth emulators (separate test ports, the Docker
 stack was running) **461 passed, 5 skipped**; ruff clean; `docker compose config` valid.
-**Not done:** no run against the real Stripe test API (no test keys on this machine), and no
-PaymentSheet run on a phone. Both are needed before the demo.
+
+**Live check against Stripe test mode (29 Nov 2026, Docker stack, seeded AL-2026-0121):** the first
+run found a bug the fake provider could not show: confirm crashed with 500 because stripe-python 17
+objects are not dicts (`dict(pi.metadata)` → `TypeError`). Fixed on `core/us-151-metadata-fix`
+(`pi.metadata.to_dict()`), with 3 offline tests on real `stripe.PaymentIntent` objects (they fail on
+the old code). Re-run after the fix:
+
+| Step | Expected | Actual |
+|---|---|---|
+| Start payment (borrower token from the Auth emulator) | 201, 9500 / eur | 201, `paymentId` `pi_3UhFb9…`, `clientSecret` and `publishableKey` (`pk_test_`) present |
+| Confirm before paying | 409 `payment_not_confirmed`, nothing written | 409 (`requires_payment_method`); `payment` null, `payments/` empty |
+| Pay with `pm_card_visa` (inside the api container) | `succeeded` | `succeeded`, 9500 eur, `livemode: false` |
+| Confirm | 200, both documents written | 200; `payments/{id}` with all 7 fields; `application.payment = {status: "paid", paymentId}`; status still `applied` |
+| Confirm again | same result, nothing new | 200, same body; `updatedAt` and the payment document unchanged |
+| Start a second payment | 409 `already_paid` | 409 `already_paid` |
+
+Backend tests after the fix: **458 passed, 13 skipped**; ruff clean. **Not done:** the PaymentSheet
+screen in the Android app (M-06) was not tested here.
 
 ### US-602 / US-603 / US-341 housekeeping (Core)
 
@@ -365,7 +381,7 @@ PaymentSheet run on a phone. Both are needed before the demo.
 | Audit hash check screen (W-05) and audit pack (US-253) | Web lead | Endpoint ready; message drafted |
 | Optional "Mark funded" / "Close loan" buttons | Web lead | Otherwise demoed from `/docs` |
 | Fee screen M-06: PaymentSheet + confirm call (US-151) | Mobile lead (Eoin) | Endpoints ready; message in the Step 6b report |
-| Stripe test-mode account and keys for the demo machine (US-151) | Artur | Not set yet; until then the endpoints answer 503 |
+| Stripe test-mode account and keys for the demo machine (US-151) | Artur | Done (29 Nov); keys only in the git-ignored root `.env` |
 | Final step of the end-to-end test (US-605) | Taras | `audit-check` on seeded -0115 / -0108 / -0099 returns `matches: true` |
 
 ## f) Known issues (input for US-607)
@@ -393,8 +409,8 @@ PaymentSheet run on a phone. Both are needed before the demo.
    in the Stripe dashboard.
 10. **Second payment (US-151):** two intents started in parallel and both paid gives one recorded
     payment, a 409 for the other and a WARNING log; the refund is manual in the Stripe dashboard.
-11. **US-151 not run against real Stripe yet** (no test keys on the dev machine); only the fake
-    provider and the emulator were tested.
+11. **US-151 PaymentSheet (M-06) not tested by Core**; the backend was tested live against Stripe
+    test mode (see US-151 section).
 
 ## g) Core input for the retrospective (for Artur to edit)
 
