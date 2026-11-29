@@ -10,6 +10,9 @@ export interface DeliberationStep {
   output: Record<string, unknown>;
   reasoning: string;
   timestamp: string; // ISO 8601, UTC
+  // Added by the real committee (US-414); the placeholder committee leaves them out.
+  verdict?: string | null; // affordable | borderline | unaffordable, acceptable | caution | unacceptable, or the strategist's decision
+  stub?: boolean; // true for a step that is not implemented yet (market research)
 }
 
 export interface Deliberation {
