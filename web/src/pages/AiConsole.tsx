@@ -1,5 +1,6 @@
 import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../auth";
+import AgentAgreement from "../components/AgentAgreement";
 import { useDeliberation } from "../hooks/useDeliberation";
 
 const DECISION_LABELS: Record<string, string> = {
@@ -80,6 +81,8 @@ export default function AiConsole() {
             Placeholder advice: this result comes from the stub committee, not the real AI agents.
           </p>
         )}
+
+        {deliberation && steps.length > 0 && <AgentAgreement deliberation={deliberation} steps={steps} />}
 
         {steps.map((s) => (
           <section key={s.id} className="rounded-xl bg-white p-5 shadow">
