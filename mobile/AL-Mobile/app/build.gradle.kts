@@ -54,6 +54,9 @@ dependencies {
     // Material icons for the top bar back arrow and the bottom bar tabs (Home, List, Search, Info)
     implementation("androidx.compose.material:material-icons-core:1.7.8")
 
+    // AL-11 US-151: Stripe's PaymentSheet (test mode) for the appraisal fee
+    implementation("com.stripe:stripe-android:21.0.0")
+
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
