@@ -49,14 +49,11 @@ section e, `docs/sprint3/core-sprint3.md` section f), the AI stories, and the en
 |---|---|---|---|---|---|
 | KI-19 | There is no Stripe webhook: if the app closes after the payment succeeds and before it is confirmed, Stripe has the money but Firestore does not. | Medium | US-151 | Mobile + Core | Confirm is safe to repeat; the app retries it on next open |
 | KI-20 | Two payments started in parallel and both paid: one is recorded, the other gets 409 and a WARNING log; the refund is manual. | Low | US-151 | Core | Refund in the Stripe dashboard |
-| KI-21 | Not yet run against real Stripe test keys; only the fake provider and the emulators were tested. | Medium | US-151 | Core | — |
 
 ## Mobile app and web portal
 
 | ID | Description | Severity | Story | Owner | Workaround |
 |---|---|---|---|---|---|
-<<<<<<< HEAD
-| — | To be filled by the Mobile and Web leads before the final submission. | | | Mobile, Web | |
 | KI-22 | There is no standalone audit-hash check screen (W-05). The on-chain check runs only when the audit pack is downloaded, and the result shows after that (badge and pack). | Medium | US-253 | Web | Download the pack to see the check |
 | KI-23 | The agent agreement card only shows verdicts the committee records. With the stub committee, and for Market research, it says "not available". Tested with verdicts set by hand, not with the real AI committee. | Medium | US-232 | Web | Run with `AL_COMMITTEE_MODE=agents` |
 | KI-24 | No automated tests for the web portal; it was tested by hand and with `npm run build`. | Medium | all web stories | Web | — |
@@ -67,14 +64,11 @@ section e, `docs/sprint3/core-sprint3.md` section f), the AI stories, and the en
 | KI-29 | Older seed applications have no stored metrics or decision, so the loan file shows "not checked" and no Audit pack card, for example AL-2026-0104. | Low | US-221, US-253 | Web + Core | Use freshly created applications |
 | KI-30 | The API only allows the web app on exactly `http://localhost:5173`, so it must run on that port. | Low | US-201 | Web + Core | `npm run dev -- --strictPort` |
 | KI-31 | Approving waits while the loan note is minted (the queue shows "Minting loan note…"). If it fails (502 `mint_failed`), the status stays unchanged and the underwriter has to click Approve again; there's no automatic retry. | Low | US-251 | Web + Core | Click Approve again |
-=======
-| KI-22 | Mobile fee payment (US-151) is tested only without Stripe keys (503 message, no button on declined applications). The 4242 card payment, the "paid" state and the retry after closing the app are not yet run against real Stripe test keys (see KI-21). | Medium | US-151 | Mobile | Test with test keys before the demo |
-| KI-23 | The password boxes on Register and Login show the password as it is typed instead of hiding it. | Medium | US-101, US-102 | Mobile | — |
-| KI-24 | The API and emulator address is hard-coded to `192.168.0.50` (`RetrofitClient.kt`, `FirebaseConfig.kt`) and plain HTTP is allowed, so each machine has to edit it. Local demo only. | Medium | US-102, US-111, US-112, US-121 | Mobile | Change the IP to the PC's IPv4 address; don't commit it |
-| KI-25 | Only tested on one Android emulator (Android 17, API 37). Not tested on a real phone or on Android 10–16, although the app supports Android 10 (API 29) and up. | Low | All mobile stories | Mobile | — |
-| KI-26 | Only unit tests for the logic; there are no automated UI tests. Screens were tested by hand. | Low | All mobile stories | Mobile | — |
-| KI-27 | The loan note card was tested with a loan note added by hand in the emulator, not with a real mint (`seed_emulator.py --chain`). | Low | US-133 | Mobile | — |
-| KI-28 | Borrower chat was tested with the seeded thread and messages added in the emulator UI, not end to end with portal replies (US-255). The broker is shown as "Your broker", not by name. | Low | US-141 | Mobile | — |
-| KI-29 | After a support request or review the borrower sees the reference or thank-you, but the app has no list of their past requests or reviews. | Low | US-161, US-162 | Mobile | Staff see them in Firestore |
-| — | Web portal: to be filled by the Web lead before the final submission. | | | Web | |
->>>>>>> origin/develop
+| KI-32 | The password boxes on Register and Login show the password as it is typed instead of hiding it. | Medium | US-101, US-102 | Mobile | — |
+| KI-33 | The API and emulator address is hard-coded to `192.168.0.50` (`RetrofitClient.kt`, `FirebaseConfig.kt`) and plain HTTP is allowed, so each machine has to edit it. Local demo only. | Medium | US-102, US-111, US-112, US-121 | Mobile | Change the IP to the PC's IPv4 address; don't commit it |
+| KI-34 | Only tested on one Android emulator (Android 17, API 37). Not tested on a real phone or on Android 10–16, although the app supports Android 10 (API 29) and up. | Low | All mobile stories | Mobile | — |
+| KI-35 | Only unit tests for the logic; there are no automated UI tests. Screens were tested by hand. | Low | All mobile stories | Mobile | — |
+| KI-36 | The loan note card was tested with a loan note added by hand in the emulator, not with a real mint (`seed_emulator.py --chain`). | Low | US-133 | Mobile | — |
+| KI-37 | Borrower chat was tested with the seeded thread and messages added in the emulator UI, not end to end with portal replies (US-255). The broker is shown as "Your broker", not by name. | Low | US-141 | Mobile | — |
+| KI-38 | After a support request or review the borrower sees the reference or thank-you, but the app has no list of their past requests or reviews. | Low | US-161, US-162 | Mobile | Staff see them in Firestore |
+| KI-39 | The fee payment was tested end to end with real Stripe test keys (4242 card, "paid" shown, button hidden), but the confirm retry after the app closes mid-payment (see KI-19) was not tested by hand. | Low | US-151 | Mobile | Confirm is safe to repeat |
