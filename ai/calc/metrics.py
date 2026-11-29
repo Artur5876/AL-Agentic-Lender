@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 
 from calc.config import Limits, DEFAULT_LIMITS
+from calc.likelihood import approval_likelihood
 from common.app import Application
 from common.enums import Buyer, LimitedBy
 
@@ -41,6 +42,7 @@ class Metrics:
                 "dtiOk": self.is_dti_ok(),
                 "stressedDtiOk": self.is_stressed_dti_ok(),
             },
+            "approvalLikelihood": approval_likelihood(self),
         }
 
 

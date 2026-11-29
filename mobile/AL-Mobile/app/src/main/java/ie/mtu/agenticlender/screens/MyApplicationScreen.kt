@@ -41,6 +41,8 @@ import ie.mtu.agenticlender.application.formatTerm
 import ie.mtu.agenticlender.application.formatTime
 import ie.mtu.agenticlender.application.formatTokenId
 import ie.mtu.agenticlender.application.isPending
+import ie.mtu.agenticlender.application.LIKELIHOOD_FALLBACK_NOTE
+import ie.mtu.agenticlender.application.likelihoodText
 import ie.mtu.agenticlender.application.listenToLatestApplication
 import ie.mtu.agenticlender.application.nextStepText
 import ie.mtu.agenticlender.application.statusLabel
@@ -393,7 +395,7 @@ private fun Timeline(application: BorrowerApplication) {
     }
 }
 
-// AL-7: LTV and DTI from the stored metrics, or "Pending"
+// AL-7: LTV and DTI from the stored metrics, or "Pending"; AL-44: approval likelihood under them
 @Composable
 private fun MetricsCard(application: BorrowerApplication) {
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -412,13 +414,23 @@ private fun MetricsCard(application: BorrowerApplication) {
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-            // Approval likelihood comes from AL-44 US-405 (Sprint 3); it will be added here then
-            Text(
-                "Approval likelihood: coming in a later update.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            // AL-44 US-405: indicative approval likelihood from the calculation module.
+            // Applications from before US-405 have none, so nothing is shown for them.
+            val likelihood = metrics?.likelihood
+            if (!isPending(application.status) && likelihood != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+                // Red for "low", the app's main colour otherwise
+                val colour = if (likelihood.band == "low") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                Text("Approval likelihood: ${likelihoodText(likelihood)}", fontWeight = FontWeight.Bold, color = colour)
+                likelihood.reasons.forEach { reason ->
+                    Text("• $reason", style = MaterialTheme.typography.bodySmall)
+                }
+                Text(
+                    likelihood.note ?: LIKELIHOOD_FALLBACK_NOTE,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }

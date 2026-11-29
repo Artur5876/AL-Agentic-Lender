@@ -13,7 +13,17 @@ data class ApplicationMetrics(
     val ltv: Double?,
     val dti: Double?,
     val ltvOk: Boolean?,   // true = within the limit, false = above it, null = not checked
-    val dtiOk: Boolean?
+    val dtiOk: Boolean?,
+    val likelihood: ApprovalLikelihood? = null   // AL-44 US-405; null for older applications
+)
+
+// AL-44 US-405: indicative approval likelihood, worked out by the calculation module
+// (ai/calc/likelihood.py) and stored in metrics.approvalLikelihood. Not a lending decision.
+data class ApprovalLikelihood(
+    val score: Int?,          // 0-100
+    val band: String?,        // "high", "medium", "low"
+    val note: String?,        // "Indicative only: ...", shown under the result
+    val reasons: List<String> // what lowered the score, in plain words
 )
 
 // One-line explanations shown under each number
@@ -24,6 +34,9 @@ const val DTI_EXPLANATION =
 
 // Shown instead of the numbers until the AI committee has finished
 const val PENDING_TEXT = "Pending. Your numbers appear once the AI committee has reviewed your application."
+
+// Shown when the stored likelihood has no note of its own
+const val LIKELIHOOD_FALLBACK_NOTE = "Indicative only. It is not a lending decision."
 
 // The numbers are shown only once the AI committee has finished,
 // i.e. when the application has moved past "applied"
@@ -44,6 +57,13 @@ fun checkText(ok: Boolean?): String {
     }
 }
 
+// "high" + 82 -> "High (82/100)". No band -> "Not available"
+fun likelihoodText(likelihood: ApprovalLikelihood?): String {
+    if (likelihood == null || likelihood.band == null) return "Not available"
+    val label = likelihood.band.replaceFirstChar { it.uppercase() }
+    return if (likelihood.score != null) "$label (${likelihood.score}/100)" else label
+}
+
 // Reads the "metrics" map from the Firestore document.
 // Firestore can give numbers back as Long (whole numbers) or Double, so "as? Number" handles both.
 // Returns null if the application has no metrics.
@@ -54,6 +74,18 @@ fun metricsFromMap(map: Map<*, *>?): ApplicationMetrics? {
         ltv = (map["ltv"] as? Number)?.toDouble(),
         dti = (map["dti"] as? Number)?.toDouble(),
         ltvOk = checks?.get("ltvOk") as? Boolean,
-        dtiOk = checks?.get("dtiOk") as? Boolean
+        dtiOk = checks?.get("dtiOk") as? Boolean,
+        likelihood = likelihoodFromMap(map["approvalLikelihood"] as? Map<*, *>)
+    )
+}
+
+// Reads metrics.approvalLikelihood. Returns null if it is missing (applications from before US-405).
+fun likelihoodFromMap(map: Map<*, *>?): ApprovalLikelihood? {
+    if (map == null) return null
+    return ApprovalLikelihood(
+        score = (map["score"] as? Number)?.toInt(),
+        band = map["band"] as? String,
+        note = map["note"] as? String,
+        reasons = (map["reasons"] as? List<*>)?.filterIsInstance<String>() ?: emptyList()
     )
 }
