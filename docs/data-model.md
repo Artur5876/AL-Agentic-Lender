@@ -76,6 +76,7 @@ The document ID is the human reference, e.g. `AL-2026-0117` (matches the mock-up
 | `aiRecommendation` | map or null | API (US-313/414) | `decision`, `deliberationId` (= application ID), `completedAt`. Null while `applied`; set with the move to `ai_deliberated` (section 2.4) |
 | `decision` | map or null | API (US-251/252) | Latest underwriter decision: `outcome` (the status code), `reason` (null for approval), `by` (UID), `at`. Full history in `decisions` (section 2.5) |
 | `loanNote` | map or null | API (US-251/321/331) | Set only on `underwriter_approved`: `tokenId` (int), `txHash` (mint tx, `0x…`), `auditHash` (64 hex, SHA-256 of the audit record), `auditTxHash` (`0x…`), `chainStatus` (`minted` → `funded` → `closed`, follows the status, US-323), `chainStatusTxHash` (`0x…`, the last `setStatus` tx; absent while `minted`), `aprBps` (int, **final** rate from the `LoanMinted` event), `baseAprBps` (int), `greenDiscountBps` (int, 25 or 0; US-501) |
+| `mintClaim` | map or null (absent until the first approval attempt) | API only (KI-12) | `{by` (underwriter UID), `at` (timestamp)`}`: set by `claim_for_mint` in one transaction just before an approval mints the loan note; cleared (`null`) by the decision transaction, or released after a failed mint. While it is younger than 5 minutes every other decision on the application gets `409 decision_in_progress`; an older claim is treated as abandoned and taken over. Not returned by the API and not in the audit record |
 | `payment` | map or null | API (US-151) | Set only after the backend confirmed a Stripe (test mode) payment: `status` (`paid`), `paymentId` (= the `payments/{paymentId}` document ID = Stripe PaymentIntent ID). One successful payment per application; never changes `status`; not in the audit record |
 | `createdAt`, `updatedAt` | timestamp | API | Server time |
 
@@ -171,17 +172,26 @@ One document per underwriter decision (`underwriter_approved`, `conditionally_ap
 | `auditTxHash` | string or null | Approval only: transaction that stored the hash on-chain |
 
 **Approval mints a loan note (US-321, US-331).** Before the status changes, the API:
-1. builds the **audit record** `{applicationId, decision: {outcome, reason, by, at}, creditMemo,
-   valuation, metrics}` (`creditMemo` from `deliberations/{id}`, null if none),
+0. takes the mint claim (`mintClaim`, KI-12): one transaction re-reads the application, checks
+   that approval is still allowed and that no other claim is active, and sets `{by, at}`,
+1. builds the **audit record v2** `{auditVersion: 2, applicationId, borrowerId, borrowerName,
+   buyerType, financials, property, decision: {outcome, reason, by, at}, creditMemo, valuation,
+   metrics}` (`financials` and `property` are the whole maps; `creditMemo` from
+   `deliberations/{id}`, null if none). Not in it, because they legitimately change after
+   approval: `status`, `statusHistory`, `loanNote`, `payment`, `brokerId`, `riskTier`,
+   `aiRecommendation`, `greenIncentive`, `updatedAt`, `mintClaim`. Loan notes minted with the
+   v1 record (applicationId, decision, creditMemo, valuation, metrics) no longer match,
 2. hashes it: `auditHash = SHA-256(canonical_json(record))` (`backend/app/audit.py`: sorted keys,
    compact, UTF-8, datetimes ISO 8601 UTC),
 3. mints `LoanNote` to the bank's address with `principalCents = loanAmount × 100`,
    `baseAprBps = 390` (config), `termYears`, `borrowerRef = SHA-256(borrowerId + secret salt)`,
    `berIndex` (0 = A1 … 14 = G); the contract takes 25 bps off for B3 or better (US-501),
 4. calls `recordAudit(tokenId, auditHash)`,
-5. then writes the status, `decision`, `loanNote` and `decisions/{id}` in one transaction.
+5. then writes the status, `decision`, `loanNote` and `decisions/{id}` in one transaction, which
+   also clears `mintClaim`.
 
-If step 3 or 4 fails, the API returns `502 mint_failed` and the status stays unchanged.
+If step 3 or 4 fails, the API returns `502 mint_failed`, the status stays unchanged and the claim
+is released.
 To verify a decision later, rebuild the record from Firestore, hash it and compare with
 `getAuditHash(tokenId)` on-chain. Conditional approval and decline do not mint.
 

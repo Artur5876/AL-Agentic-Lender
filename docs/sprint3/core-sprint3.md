@@ -59,6 +59,22 @@ seen on the pull request, not here.
 | 9 | closed → funded | Pass: 409 `invalid_transition` |
 | 10 | `getLoan(3)` (AL-2026-0099, BER B3) | Pass: `aprBps 365`, `baseAprBps 390`, `berIndex 5`, status 2 |
 
+**Re-run after the supervisor feedback fixes (10 Dec 2026, `develop` @ 1ee457c):**
+
+| Suite | Result |
+|---|---|
+| Backend unit + API (`pytest -q`) | **491 passed, 14 skipped** |
+| Backend with the Firestore emulator (`test_firestore_repository.py`, `test_stress_test.py`) | **21 passed** (separate emulator on port 8185, run during Step 3) |
+| Backend vs real chain (`AL_TEST_CHAIN=1 … -W error::UserWarning tests/test_chain_web3.py`, Docker anvil) | **5 passed** |
+| AI module (`cd ai && pytest -q`) | 182 passed |
+| Contracts (`npm test`) | 33 passing |
+| Firestore rules (`node --test tests/rules.test.mjs` under the emulator) | **88 pass, 0 fail** |
+| Mobile (`./gradlew assembleDebug testDebugUnitTest`, review of 715602e) | Build successful, 72 tests, 0 failures |
+| Docker: `down -v`, `up --build -d`, `seed_emulator.py --chain` | Story check all ok (gbr-1); tokens 1–3 for -0115 / -0108 / -0099; every valuation from gbr-1 |
+| Docker: audit check and tampering | TC-332-14, TC-332-15: Pass |
+| Docker: two simultaneous approvals for AL-2026-0117 | TC-321-15: Pass |
+| `scripts/e2e_main_scenario.py` | **8/8 PASS** (`docs/e2e/2026-12-10-2244.md`) |
+
 ## c) Use cases (one per feature)
 
 ### UC-F3.1 Assign an application to a broker (US-304)
@@ -158,6 +174,11 @@ seen on the pull request, not here.
 - **Implementation notes:** writes nothing. Access uses `require_role(broker, underwriter)` then the
   same `can_read_application` rule as `GET /applications/{id}`. A Firestore-emulator round-trip test
   proves timestamps and numbers re-hash to the same value after storage.
+- **Audit record v2 (10 Dec 2026, supervisor feedback F3, decision D7 replaces D1):** the record
+  now also has `auditVersion: 2`, `borrowerId`, `borrowerName`, `buyerType` and the whole
+  `financials` and `property` maps, so a change after approval to the loan amount, income, asking
+  price or borrower is caught. Status, payment and loan-note fields stay out, so funded and closed
+  loans still match. No v1 compatibility (KI-40). Commit 4cf57b0.
 
 | TC | Steps | Expected | Actual |
 |---|---|---|---|
@@ -171,7 +192,32 @@ seen on the pull request, not here.
 | TC-332-08 | Borrower (own application) | 403 | Pass |
 | TC-332-09 | Unassigned broker / unknown ID | 404 | Pass |
 | TC-332-10 | No token / 11 malformed tokens | 401 | Pass (added to the auth matrix) |
-| TC-332-11 | Approve through `FirestoreRepository`, read back from the emulator | recomputed = stored, `matches: true` | Pass |
+| TC-332-11 | Approve through `FirestoreRepository`, read back from the emulator | recomputed = stored, `matches: true` | Pass (re-run 10 Dec with record v2: Pass) |
+| TC-332-12 | After approval change, one at a time: `financials.loanAmount`, `grossAnnualIncome`, `monthlyDebts`, `deposit`, `termYears`, `property.askingPrice`, `property.ber`, `borrowerId`, `borrowerName`, `buyerType` | `matches: false` each time; stored hash still equals on-chain | Pass (10 cases) |
+| TC-332-13 | Approve → funded → closed, check after each | `matches: true`; `onChainStatus` follows | Pass |
+| TC-332-14 | Docker, seeded with `--chain` (10 Dec): check -0115, -0108, -0099 | `matches: true` for all three | Pass |
+| TC-332-15 | Docker: change -0115 `financials.loanAmount` 240000 → 250000 in the emulator, check, restore; then `borrowerName` | `false` after each change, `true` after each restore | Pass |
+
+### KI-12 Claim before minting (US-251 / US-321, Core)
+
+- **Design (10 Dec 2026, supervisor feedback F5, decision D8):** `claim_for_mint(app_id, uid, now)`
+  in one Firestore transaction (in-memory: one lock) re-reads the application, re-checks that
+  approval is allowed and that no `mintClaim` younger than 5 minutes exists, then sets
+  `mintClaim: {by, at}`. `apply_decision` calls it before building the audit record and minting.
+  `record_decision` refuses conditional approval and decline while a claim is active and clears
+  the claim in its transaction. A failed mint or audit write releases it (best effort, logged).
+  The loser gets `409 decision_in_progress`. No contract change; `mintClaim` is not returned by
+  the API. Commit 072c7a9.
+
+| TC | Steps | Expected | Actual |
+|---|---|---|---|
+| TC-321-09 | Two approvals in parallel threads, mint takes 0.2 s (`test_mint_claim.py`) | Exactly 1 `mint_loan` call; one 200, one 409 `decision_in_progress` | Pass (also a double click by one underwriter) |
+| TC-321-10 | Decline / conditional approval while the approval is minting | 409 `decision_in_progress`; approval wins with token 1 | Pass (2 tests) |
+| TC-321-11 | Approve and decline in parallel, 5 rounds | At most one mint; final status matches it (approved + token, or declined + no token) | Pass |
+| TC-321-12 | Claim 6 min old / 4 min old already stored | Taken over (200, 1 mint) / 409 and nothing minted | Pass (2 tests) |
+| TC-321-13 | Mint fails, then Approve again; audit write fails; release itself fails | Claim released, second Approve 200 (KI-31 unchanged); release failure logged, still 502 | Pass (3 tests) |
+| TC-321-14 | `claim_for_mint` on the Firestore emulator: two threads claim at once, decline during claim, release, stale takeover, decision clears | One claim wins; decline raises; only the owner's release clears; record_decision clears | Pass |
+| TC-321-15 | Docker (10 Dec): two simultaneous `curl` approvals for AL-2026-0117 | One 200 (token 4), one 409 `decision_in_progress`; token 5 does not exist; no CRITICAL log | Pass |
 
 ### US-501 Green Mortgage Smart Incentive (Core)
 
