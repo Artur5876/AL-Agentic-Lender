@@ -2,9 +2,10 @@
 
 Functions that do not work fully to specification at the end of Sprint 3. Each issue has a
 description, a severity, the story it affects, an owner and a workaround where there is one.
-Fixed issues are removed from this list, not struck through.
+Fixed issues are removed from the open lists, not struck through. Issues fixed after the
+supervisor feedback of 8 Dec 2026 are recorded, with how each fix was verified, in the last section.
 
-Checked against `develop` on 29 Nov 2026. Sources: Core known issues (`docs/sprint2/core-sprint2.md`
+Checked against `develop` on 29 Nov 2026; Core and mobile rows updated on 10 Dec 2026. Sources: Core known issues (`docs/sprint2/core-sprint2.md`
 section e, `docs/sprint3/core-sprint3.md` section f), the AI stories, and the end-to-end test
 (`docs/e2e/README.md`).
 
@@ -33,15 +34,16 @@ section e, `docs/sprint3/core-sprint3.md` section f), the AI stories, and the en
 | ID | Description | Severity | Story | Owner | Workaround |
 |---|---|---|---|---|---|
 | KI-09 | Base APR mismatch (decision D6, open): the calculation module uses 4.00% for metrics and repayments; the loan note default is 3.90% (`AL_DEFAULT_APR_BPS`). | Medium | US-410, US-321 | Core + AI | — |
-| KI-10 | If the chain write succeeds and the Firestore write then fails (approval, funded or closed), the chain is ahead of Firestore. Logged at CRITICAL with the application ID, tokenId and tx hashes; not repaired automatically. | Medium | US-321, US-323 | Core | Repair by hand from the log |
+| KI-10 | If the chain write succeeds and the Firestore write then fails (approval, funded or closed), the chain is ahead of Firestore. Logged at CRITICAL with the application ID, tokenId and tx hashes; not repaired automatically. After an approval, the `mintClaim` then stays for 5 minutes, so nobody can mint a second token for it straight away (`409 decision_in_progress`). | Medium | US-321, US-323 | Core | Repair by hand from the log |
 | KI-11 | If the mint succeeds but `recordAudit` fails, the token has no audit hash and the audit check reports `matches: false`. Logged as orphaned. | Medium | US-331, US-332 | Core | — |
-| KI-12 | Two approvals at exactly the same moment could both mint; only one status change wins, so the other token becomes KI-10. | Low | US-251, US-321 | Core | — |
 | KI-13 | After the ABI change, an old `contracts/deployments/local.json` gives `mint_failed` until the contract is deployed again. | Low | US-321, US-341 | Core | `docker compose up --build` |
 | KI-14 | Applications created before US-501 have `greenIncentive: null`. | Low | US-501 | Core | Only older demo data is affected |
 | KI-15 | Seed data: step timestamps in the stub deliberation use the real time, not the back-dated seed time; `riskTier` is set by hand (open decision, `docs/data-model.md` §5). | Low | US-604 | Core | — |
 | KI-16 | Seed data and backend tests use the stub committee (`isStub: true`), not the AI agents. | Low | US-604, US-414 | Core | Clients label stub results as placeholder advice |
 | KI-17 | Nothing moves an application to `funded` automatically; paying the appraisal fee does not change the status. | Low | US-323, US-151 | Core | The underwriter sets `funded` |
 | KI-18 | Revoked or disabled Firebase users are rejected only when their ID token expires (revocation is not checked). | Low | US-312 | Core | Tokens expire after one hour |
+| KI-40 | The audit record changed to v2 (borrower, buyer type, financials, property added). Loan notes minted with the v1 record give `matches: false` in the audit check. No v1 compatibility (the chain is local). | Low | US-331, US-332 | Core | Re-seed: `python scripts/seed_emulator.py --chain` |
+| KI-41 | The seed's loan/deposit values fit their W-02 stories only for the current valuation model (gbr-1). A retrained model changes every estimate, so the story check may then stop the seed. | Low | US-604 | Core | Run `seed_emulator.py --check-only` after a model change; adjust loan/deposit only |
 
 ## Payments (US-151)
 
@@ -71,3 +73,11 @@ section e, `docs/sprint3/core-sprint3.md` section f), the AI stories, and the en
 | KI-37 | Borrower chat was tested with the seeded thread and messages added in the emulator UI, not end to end with portal replies (US-255). The broker is shown as "Your broker", not by name. | Low | US-141 | Mobile | — |
 | KI-38 | After a support request or review the borrower sees the reference or thank-you, but the app has no list of their past requests or reviews. | Low | US-161, US-162 | Mobile | Staff see them in Firestore |
 | KI-39 | The fee payment was tested end to end with real Stripe test keys (4242 card, "paid" shown, button hidden), but the confirm retry after the app closes mid-payment (see KI-19) was not tested by hand. | Low | US-151 | Mobile | Confirm is safe to repeat |
+
+## Fixed after supervisor feedback (8 Dec 2026)
+
+| ID | Was | Fix | Owner | How it was verified |
+|---|---|---|---|---|
+| KI-12 | Two approvals at exactly the same moment could both mint; only one status change won, so the other token was orphaned (KI-10). Low; US-251, US-321. | Before minting, the approval takes a claim (`applications/{id}.mintClaim`) in one transaction. Any other decision while the claim is active gets `409 decision_in_progress`; the decision transaction clears it; a failed mint releases it (KI-31 unchanged). Commit 072c7a9. | Core (Artur) | 11 unit tests with real parallel threads (`backend/tests/test_mint_claim.py`, 20 runs in a row without a failure) + a Firestore emulator transaction test. Without the claim the parallel test shows 2 mints. Docker stack, 10 Dec: two simultaneous approvals for AL-2026-0117 (curl) gave one 200 (token 4) and one 409 `decision_in_progress`; token 5 did not exist; no CRITICAL log |
+| KI-32 | The password boxes on Register and Login showed the password as it was typed. Medium; US-101, US-102. | `ui/PasswordField.kt`: hidden by default, Show/Hide button, password keyboard, single line; used for Login password, Register password and confirm. Commit 715602e. | Mobile (Eoin) | Code review on 10 Dec (no other password inputs in the app); `./gradlew assembleDebug testDebugUnitTest`: build successful, 72 unit tests passed |
+| KI-33 (changed) | The API and emulator address was hard-coded to `192.168.0.50` in `RetrofitClient.kt` and `FirebaseConfig.kt`, so each machine had to edit code. Medium. | The address comes from `server.ip` in `mobile/AL-Mobile/local.properties` (git-ignored) through `BuildConfig.SERVER_IP` (RetrofitClient, FirebaseConfig for Auth and Firestore, Login connection test). Commit 715602e. Still open as KI-33 (Low): without `server.ip` the `10.0.2.2` default did not reach the emulators. | Mobile (Eoin) | Code review on 10 Dec: no IP literal left in mobile Kotlin, Gradle or XML except the documented `10.0.2.2` default; `local.properties` ignored and not tracked; generated `BuildConfig.SERVER_IP` checked; build and 72 unit tests passed |

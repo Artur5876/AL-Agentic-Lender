@@ -164,8 +164,8 @@ step Artur confirms a `core/<short-name>` branch created from an up-to-date deve
 | # | Step | Stories (Jira) | Status |
 |---|---|---|---|
 | 0 | Recon + this section (no code) | — | Done (10 Dec: backend 458 passed / 13 skipped, ai 182 passed, contracts 33 passing) |
-| 1 | Review Eoin's PR #53 (715602e: KI-32 passwords, KI-33 server IP), read-only, Pass/Fail with file:line | KI-32, KI-33 | To do |
-| 2 | F3 audit record v2 (D7) + tests in test_audit_check.py | US-332 (AL-39) | To do |
-| 3 | F5 KI-12 claim before minting (D8) + concurrency tests | US-251 / US-321 | To do |
-| 4 | F4 seed valuations from the model + story check (D9) | US-604 (AL-57) | To do |
-| 5 | Regression (all suites, Docker if possible) + docs (api, data-model, known-issues, core-sprint3) + release suggestions | all | To do |
+| 1 | Review Eoin's PR #53 (715602e: KI-32 passwords, KI-33 server IP), read-only, Pass/Fail with file:line | KI-32, KI-33 | Done (a–d Pass; README `server.ip` step missing) |
+| 2 | F3 audit record v2 (D7) + tests in test_audit_check.py | US-332 (AL-39) | Done (`4cf57b0`, PR #55) |
+| 3 | F5 KI-12 claim before minting (D8) + concurrency tests | US-251 / US-321 | Done (`072c7a9`, PR #56) |
+| 4 | F4 seed valuations from the model + story check (D9) | US-604 (AL-57) | Done (`cf54a6c`, PR #57; Aoife 300000/95000, Lucy 240000/85000, model gbr-1) |
+| 5 | Regression (all suites, Docker if possible) + docs (api, data-model, known-issues, core-sprint3) + release suggestions | all | Done (10 Dec: all suites green, Docker end-to-end verified) |
