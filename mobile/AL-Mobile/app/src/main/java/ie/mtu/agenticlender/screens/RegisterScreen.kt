@@ -14,6 +14,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 
 import com.google.firebase.firestore.FieldValue
 import android.util.Patterns
+import ie.mtu.agenticlender.ui.PasswordField
 
 
 @Composable
@@ -67,23 +68,20 @@ fun RegisterScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        OutlinedTextField(
+        // password boxes hide the text as dots, with a show/hide button
+        PasswordField(
             value = password,
-            onValueChange = {
-                password = it
-            },
-            label = { Text("Password") },
+            onValueChange = { password = it },
+            label = "Password",
             modifier = Modifier.fillMaxWidth()
         )
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        OutlinedTextField(
+        PasswordField(
             value = confirmPassword,
-            onValueChange = {
-                confirmPassword = it
-            },
-            label = { Text("Confirm Password") },
+            onValueChange = { confirmPassword = it },
+            label = "Confirm Password",
             modifier = Modifier.fillMaxWidth()
         )
 

@@ -1,5 +1,6 @@
 package ie.mtu.agenticlender.api
 
+import ie.mtu.agenticlender.BuildConfig
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 
@@ -9,8 +10,9 @@ import java.util.concurrent.TimeUnit
 
 object RetrofitClient {
 
-    private const val BASE_URL =
-        "http://192.168.0.50:8000/"
+    // the api address comes from server.ip in local.properties
+    private val BASE_URL =
+        "http://${BuildConfig.SERVER_IP}:8000/"
 
     private val client = OkHttpClient.Builder()
         .proxy(Proxy.NO_PROXY)

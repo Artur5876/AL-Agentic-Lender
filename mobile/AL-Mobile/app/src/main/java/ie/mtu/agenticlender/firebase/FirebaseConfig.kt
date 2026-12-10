@@ -1,6 +1,7 @@
 package ie.mtu.agenticlender.firebase
 
 import android.content.Context
+import ie.mtu.agenticlender.BuildConfig
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
@@ -20,18 +21,21 @@ object FirebaseConfig {
             FirebaseApp.initializeApp(context, options)
         }
 
+        // the emulator address comes from server.ip in local.properties
+        val serverIp = BuildConfig.SERVER_IP
+
         val auth = FirebaseAuth.getInstance()
         try {
-            auth.useEmulator("192.168.0.50", 9099)
-            println("Firebase Auth emulator configured on 192.168.0.50:9099")
+            auth.useEmulator(serverIp, 9099)
+            println("Firebase Auth emulator configured on $serverIp:9099")
         } catch (e: Exception) {
             println("Firebase Auth emulator error: ${e.message}")
         }
 
         val firestore = FirebaseFirestore.getInstance()
         try {
-            firestore.useEmulator("192.168.0.50", 8080)
-            println("Firestore emulator configured on 192.168.0.50:8080")
+            firestore.useEmulator(serverIp, 8080)
+            println("Firestore emulator configured on $serverIp:8080")
         } catch (e: Exception) {
             println("Firestore emulator error: ${e.message}")
         }
