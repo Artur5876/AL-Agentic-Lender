@@ -70,7 +70,7 @@ Before Step 1 (done 28 Nov): US-304 broker assignment (AL-31) is **Done** on bra
 
 ## Decisions (filled in as Artur answers)
 
-- **D1. The audit record is frozen.** Don't change `build_audit_record`, `canonical_json` or `audit_hash`
+- **D1. The audit record is frozen.** *(Replaced by D7 on 10 Dec 2026, see "Final fixes" below.)* Don't change `build_audit_record`, `canonical_json` or `audit_hash`
   (would break every hash already on-chain). New fields (green incentive, chain status) stay out of it.
 - **D2. US-332** `GET /applications/{appId}/audit-check`. Underwriters and the assigned broker (borrowers
   403; other brokers 404, as GET /applications/{id}). Rebuild with the existing
@@ -111,3 +111,61 @@ Before Step 1 (done 28 Nov): US-304 broker assignment (AL-31) is **Done** on bra
 - On-chain status field for US-323: **keep `loanNote.chainStatus`** (`minted` → `funded` → `closed`);
   the web already reads it. No new `onchainStatus` field.
 - Reviews: **all staff (brokers and underwriters) can read**, borrowers read their own.
+
+## Final fixes (supervisor feedback 8 Dec)
+
+Supervisor feedback from Kapal on 8 Dec 2026, Core items F3, F4 and F5, plus a review of Eoin's merged PR #53.
+Started 10 Dec 2026 on develop @ acb2775.
+
+**Dates:** today Thu 10 Dec 2026 · everything merged to develop by **Mon 14 Dec** · preview tag for the supervisor
+**Tue 15 Dec** · code freeze **Fri 18 Dec 2026, 17:00** · presentation **Mon 4 Jan 2027**.
+
+**Git (stricter than hard rule 1):** Artur alone commits, pushes, merges and tags. Claude runs only read-only git
+(`status`, `diff`, `log`, `show`, `branch --list`, `branch --show-current`), never `git -C`, never `gh`. Before each
+step Artur confirms a `core/<short-name>` branch created from an up-to-date develop. No edits on develop or main.
+
+### Feedback
+
+- **F3 (US-332, AL-39).** The audit check misses changes made after approval to the loan amount, income, asking
+  price or borrower. `build_audit_record` hashes only applicationId, decision, creditMemo, valuation and metrics.
+- **F4 (US-604, AL-57).** The seed hard-codes Aoife's valuation (AL-2026-0117: 380000, modelVersion "seed"), but
+  the model gives 349000. The other six seed applications have no valuation.
+- **F5 (KI-12; US-251 / US-321).** Two approvals at the same moment can both mint, and the loser's token is
+  orphaned (KI-10).
+
+### Decisions
+
+- **D7 (replaces D1). Audit record v2.** Record = current fields + `auditVersion: 2` + `borrowerId`,
+  `borrowerName`, `buyerType`, the whole `financials` map (grossAnnualIncome, monthlyDebts, deposit, loanAmount,
+  termYears) and the whole `property` map (county, floorAreaM2, bedrooms, propertyType, ber, askingPrice).
+  Excluded (these legitimately change after approval): status, statusHistory, loanNote, payment, brokerId, riskTier,
+  aiRecommendation, greenIncentive, updatedAt. `canonical_json` and `audit_hash` stay unchanged. No v1
+  compatibility: old loan notes give `matches: false` until re-seeded (recorded in known-issues and the README
+  seed section). If anything outside backend/ rebuilds the record, stop and tell Artur.
+- **D8. KI-12: claim before minting.** `claim_for_mint(app_id, uid, now)` in one transaction (Firestore) or one
+  lock (in-memory) re-reads the application, re-checks that approval is allowed, and fails if a `mintClaim`
+  younger than 5 minutes exists. Otherwise it sets `mintClaim: {by, at}`. `apply_decision` calls it before
+  minting. `record_decision` clears it inside its existing transaction. MintFailed releases it (best effort,
+  logged on failure). The loser gets 409 `decision_in_progress`, and so do conditional approval and decline while
+  another request holds an active claim. No contract change. Document `mintClaim` in data-model.md and the 409 in
+  api.md.
+- **D9. Seed valuations come from the model.** Each seed application is valued like the API does it
+  (`integrations.estimate_value`, saved like POST /valuations, linked like POST /applications). No valuation
+  numbers in the seed. Refuse to seed with modelVersion `stub-0`. A story check runs before the wipe and exits
+  non-zero, printing a table (ref, status, estimate, asking, loan, LTV, LTI, failed checks), if:
+  underwriter_approved, funded or closed fails any calc check; the declined one passes them all, or its REASONS
+  don't name the failing check; or Aoife (AL-2026-0117) fails any check. If it fails, propose new synthetic
+  loan/deposit values (loan + deposit = asking, valuation untouched) and ask Artur first.
+- **D10.** Don't change `ai/` (Taras), `mobile/` (Eoin) or `web/` (Ronel). `integrations.estimate_value` keeps its
+  stub fallback (Open question).
+
+### Steps (one per turn; tests + Step Report, then wait for "next")
+
+| # | Step | Stories (Jira) | Status |
+|---|---|---|---|
+| 0 | Recon + this section (no code) | — | Done (10 Dec: backend 458 passed / 13 skipped, ai 182 passed, contracts 33 passing) |
+| 1 | Review Eoin's PR #53 (715602e: KI-32 passwords, KI-33 server IP), read-only, Pass/Fail with file:line | KI-32, KI-33 | To do |
+| 2 | F3 audit record v2 (D7) + tests in test_audit_check.py | US-332 (AL-39) | To do |
+| 3 | F5 KI-12 claim before minting (D8) + concurrency tests | US-251 / US-321 | To do |
+| 4 | F4 seed valuations from the model + story check (D9) | US-604 (AL-57) | To do |
+| 5 | Regression (all suites, Docker if possible) + docs (api, data-model, known-issues, core-sprint3) + release suggestions | all | To do |
