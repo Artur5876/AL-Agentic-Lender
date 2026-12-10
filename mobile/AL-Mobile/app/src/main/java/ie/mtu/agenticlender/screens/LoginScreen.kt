@@ -17,6 +17,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import android.util.Log
 import com.google.firebase.FirebaseNetworkException
+import ie.mtu.agenticlender.BuildConfig
+import ie.mtu.agenticlender.ui.PasswordField
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
@@ -37,10 +39,11 @@ private object AuthEmulatorConnectivityTest {
         .callTimeout(10, TimeUnit.SECONDS)
         .build()
 
+    // same server ip as the rest of the app (server.ip in local.properties)
     private val endpoints = listOf(
-        "http://192.168.0.50:8000/health",
-        "http://192.168.0.50:8080",
-        "http://192.168.0.50:9099"
+        "http://${BuildConfig.SERVER_IP}:8000/health",
+        "http://${BuildConfig.SERVER_IP}:8080",
+        "http://${BuildConfig.SERVER_IP}:9099"
     )
 
     // Reports Android/OkHttp proxy selection, then tests each local service with this same client.
@@ -186,12 +189,11 @@ fun LoginScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        OutlinedTextField(
+        // password is hidden as dots, with a show/hide button
+        PasswordField(
             value = password,
-            onValueChange = {
-                password = it
-            },
-            label = { Text("Password") },
+            onValueChange = { password = it },
+            label = "Password",
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -230,7 +232,7 @@ fun LoginScreen(
                                 Log.e("LoginScreen", "Firebase sign-in failed", exception)
                                 errorMessage = when (exception) {
                                     is FirebaseNetworkException ->
-                                        "Cannot reach Firebase Auth emulator at 192.168.0.50:9099. Check that it is running."
+                                        "Cannot reach Firebase Auth emulator at ${BuildConfig.SERVER_IP}:9099. Check that it is running."
                                     is FirebaseAuthInvalidCredentialsException,
                                     is FirebaseAuthInvalidUserException ->
                                         "Invalid email or password"
@@ -256,7 +258,7 @@ fun LoginScreen(
         OutlinedButton(
             onClick = {
                 probeRunning = true
-                probeResult = "Testing API, Firestore, and Auth at 192.168.0.50..."
+                probeResult = "Testing API, Firestore, and Auth at ${BuildConfig.SERVER_IP}..."
                 scope.launch {
                     probeResult = AuthEmulatorConnectivityTest.run(context)
                     probeRunning = false

@@ -1,3 +1,14 @@
+import java.util.Properties
+
+// read the server ip from local.properties (not committed, so each pc sets its own)
+// add a line like: server.ip=192.168.1.25
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+// 10.0.2.2 is the android emulator's address for the pc, used if server.ip isn't set
+val serverIp: String = localProperties.getProperty("server.ip") ?: "10.0.2.2"
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -17,6 +28,9 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // makes BuildConfig.SERVER_IP available in the kotlin code
+        buildConfigField("String", "SERVER_IP", "\"$serverIp\"")
     }
 
     buildTypes {
@@ -33,6 +47,8 @@ android {
     }
     buildFeatures {
         compose = true
+        // needed for BuildConfig.SERVER_IP
+        buildConfig = true
     }
 }
 
