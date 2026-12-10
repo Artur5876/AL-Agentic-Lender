@@ -256,6 +256,11 @@ seen on the pull request, not here.
 | TC-604-02 | Seed with `--chain` (Hardhat node, 29 Nov) | Tokens 1–3 for -0115 / -0108 / -0099; audit check `matches: true`; chainStatus = onChainStatus | Pass |
 | TC-604-03 | Seed with `--chain` in Docker | As TC-604-02 | Pass (Docker step 2) |
 | TC-604-04 | Real-chain tests with `-W error::UserWarning` | No `MismatchedABI` warning | Pass |
+| TC-604-05 | `seed_emulator.py --check-only` with model gbr-1 and the old seed values (10 Dec) | Story check fails on -0117 (live demo, LTV 96.0 %) and -0099 (closed, LTV 93.2 %); exit 1; nothing written | Pass |
+| TC-604-06 | Same, after -0117 loan/deposit 300,000/95,000 and -0099 240,000/85,000 | All 7 "ok" (-0117 and -0099 LTV 86.0 %; declined -0104 fails LTV, named in its reason); exit 0 | Pass |
+| TC-604-07 | Seed without `--chain` (separate emulator), read back | 7 `valuations/` docs; each application's valuation = its saved doc (estimate, low, high, modelVersion gbr-1), `requestedBy` = the borrower; no "seed" model version | Pass |
+| TC-604-08 | Model missing (estimate_value returns `stub-0`) (`test_refuses_the_stub_model`) | Seed exits before writing | Pass |
+| TC-604-09 | Story-check rules (`test_seed_story_check.py`) | approved/funded/closed and -0117 must pass; declined must fail a check named in its reason; loan + deposit = asking | Pass (10 tests) |
 
 ### US-241 Portfolio stress test (Core backend for W-06)
 
