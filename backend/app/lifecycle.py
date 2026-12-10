@@ -9,7 +9,7 @@ imports, so it can be unit-tested on its own.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 
 
@@ -102,6 +102,30 @@ class ReasonRequired(TransitionError):
     """Decline / conditional approval without a reason."""
 
     code = "reason_required"
+
+
+class DecisionInProgress(TransitionError):
+    """KI-12: another request holds the mint claim (an approval is minting right now)."""
+
+    code = "decision_in_progress"
+
+
+# KI-12 / D8: applications/{id}.mintClaim = {by, at} is set before minting and cleared when
+# the decision is recorded. A claim older than this is treated as abandoned and taken over.
+MINT_CLAIM_TTL = timedelta(minutes=5)
+
+
+def mint_claim_active(doc: dict, now: datetime) -> bool:
+    """True if the stored application has a mint claim younger than MINT_CLAIM_TTL."""
+    claim = doc.get("mintClaim")
+    return bool(claim) and now - claim["at"] < MINT_CLAIM_TTL
+
+
+def check_mint_claim(doc: dict, now: datetime) -> None:
+    if mint_claim_active(doc, now):
+        raise DecisionInProgress(
+            "Another decision on this application is in progress (a loan note is being "
+            "minted). Reload and try again.")
 
 
 def allowed_next(current: Status) -> frozenset[Status]:

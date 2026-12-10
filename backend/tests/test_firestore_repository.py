@@ -193,3 +193,58 @@ def test_record_payment_one_transaction_idempotent_and_single(repo):
         repo.record_payment(app["id"], "pi_emu_2", {**doc, "stripePaymentIntentId": "pi_emu_2"},
                             now)
     assert repo.get_payment("pi_emu_2") is None
+
+
+def test_claim_for_mint_in_a_transaction(repo):
+    """KI-12 (D8): one claim at a time; stale claims are taken over; release and
+    record_decision clear it; a decline is refused while a claim is active."""
+    import threading
+    from datetime import timedelta
+
+    from app.lifecycle import Actor, DecisionInProgress, Status
+    app = _new_app(repo)
+    now = datetime.now(UTC)
+    with pytest.raises(InvalidTransition):  # 'applied' cannot be approved yet
+        repo.claim_for_mint(app["id"], "uw-rachel", now)
+    repo.change_status(app["id"], Status.AI_DELIBERATED, Actor.SYSTEM, "system", None, now)
+
+    # Two claims at the same moment from two threads: exactly one wins.
+    barrier, outcomes = threading.Barrier(2), []
+
+    def claim(uid):
+        barrier.wait()
+        try:
+            repo.claim_for_mint(app["id"], uid, now)
+            outcomes.append("ok")
+        except DecisionInProgress:
+            outcomes.append("409")
+
+    threads = [threading.Thread(target=claim, args=(u,)) for u in ("uw-rachel", "uw-sean")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=20)
+    assert sorted(outcomes) == ["409", "ok"]
+    winner = repo.get_application(app["id"])["mintClaim"]["by"]
+
+    with pytest.raises(DecisionInProgress):  # decline refused while the claim is active
+        repo.record_decision(app["id"], Status.DECLINED, Actor.UNDERWRITER, "uw-x", "LTV",
+                             now, {"outcome": "declined"}, {"applicationId": app["id"]}, None)
+
+    repo.release_mint_claim(app["id"], "someone-else")  # not theirs: kept
+    assert repo.get_application(app["id"])["mintClaim"]["by"] == winner
+    repo.release_mint_claim(app["id"], winner)
+    assert repo.get_application(app["id"])["mintClaim"] is None
+
+    # A claim older than 5 minutes is taken over.
+    repo.claim_for_mint(app["id"], "uw-crashed", now - timedelta(minutes=6))
+    repo.claim_for_mint(app["id"], "uw-rachel", now)
+    assert repo.get_application(app["id"])["mintClaim"]["by"] == "uw-rachel"
+
+    # record_decision clears the claim in its transaction.
+    decision = {"outcome": "underwriter_approved", "reason": None, "by": "uw-rachel", "at": now}
+    repo.record_decision(app["id"], Status.UNDERWRITER_APPROVED, Actor.UNDERWRITER,
+                         "uw-rachel", None, now, decision, {"applicationId": app["id"]},
+                         {"tokenId": 1})
+    stored = repo.get_application(app["id"])
+    assert stored["status"] == "underwriter_approved" and stored["mintClaim"] is None

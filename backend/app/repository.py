@@ -6,6 +6,12 @@ Two implementations with the same methods:
   "read current status -> check -> write new status" cannot be interleaved by a
   second request (two underwriters clicking at the same moment).
 
+KI-12 (D8): an approval mints on-chain BEFORE its transaction, so it first takes a claim
+(claim_for_mint sets applications/{id}.mintClaim = {by, at}, one transaction / one lock).
+A second decision while the claim is younger than 5 minutes gets DecisionInProgress (409).
+record_decision clears the claim in its transaction; release_mint_claim clears it after a
+failed mint.
+
 Documents are stored in the Firestore format from docs/data-model.md (camelCase keys).
 """
 
@@ -18,7 +24,14 @@ import uuid
 from datetime import datetime
 from typing import Protocol
 
-from .lifecycle import INITIAL_STATUS, Actor, Status, check_transition, history_entry
+from .lifecycle import (
+    INITIAL_STATUS,
+    Actor,
+    Status,
+    check_mint_claim,
+    check_transition,
+    history_entry,
+)
 
 
 class NotFound(Exception):
@@ -75,6 +88,8 @@ class Repository(Protocol):
         now: datetime, decision: dict, decision_doc: dict, loan_note: dict | None,
     ) -> dict: ...
     def list_decisions(self, app_id: str) -> list[dict]: ...
+    def claim_for_mint(self, app_id: str, uid: str, now: datetime) -> None: ...
+    def release_mint_claim(self, app_id: str, uid: str) -> None: ...
     def get_user(self, uid: str) -> dict | None: ...
     def assign_broker(self, app_id: str, broker_id: str, now: datetime) -> dict: ...
     def record_chain_status(
@@ -174,6 +189,8 @@ class InMemoryRepository:
             if doc is None:
                 raise NotFound(app_id)
             check_transition(Status(doc["status"]), target, actor, reason)
+            if target != Status.UNDERWRITER_APPROVED:
+                check_mint_claim(doc, now)  # KI-12: an approval is minting right now
             entry = history_entry(target, now, actor_uid, actor, reason).to_dict()
             self._decisions[uuid.uuid4().hex] = dict(decision_doc)
             doc["status"] = target.value
@@ -181,6 +198,8 @@ class InMemoryRepository:
             doc["decision"] = dict(decision)
             if loan_note is not None:
                 doc["loanNote"] = dict(loan_note)
+            if doc.get("mintClaim") is not None:
+                doc["mintClaim"] = None
             doc["updatedAt"] = now
             return {"id": app_id, **doc}
 
@@ -188,6 +207,25 @@ class InMemoryRepository:
         with self._lock:
             return [{"id": k, **v} for k, v in self._decisions.items()
                     if v.get("applicationId") == app_id]
+
+    def claim_for_mint(self, app_id, uid, now) -> None:
+        """KI-12: re-check that approval is allowed and that no other claim is active, then
+        set mintClaim, all under the lock."""
+        with self._lock:
+            doc = self._apps.get(app_id)
+            if doc is None:
+                raise NotFound(app_id)
+            check_transition(Status(doc["status"]), Status.UNDERWRITER_APPROVED,
+                             Actor.UNDERWRITER)
+            check_mint_claim(doc, now)
+            doc["mintClaim"] = {"by": uid, "at": now}
+
+    def release_mint_claim(self, app_id, uid) -> None:
+        """After a failed mint: clear the claim if it is still this user's."""
+        with self._lock:
+            doc = self._apps.get(app_id)
+            if doc and (doc.get("mintClaim") or {}).get("by") == uid:
+                doc["mintClaim"] = None
 
     def add_user(self, uid: str, data: dict) -> None:
         """Tests only: what the seed script / registration writes to users/{uid}."""
@@ -377,17 +415,54 @@ class FirestoreRepository:
                 raise NotFound(app_id)
             doc = snap.to_dict()
             check_transition(Status(doc["status"]), target, actor, reason)
+            if target != Status.UNDERWRITER_APPROVED:
+                check_mint_claim(doc, now)  # KI-12: an approval is minting right now
             entry = history_entry(target, now, actor_uid, actor, reason).to_dict()
             changes = {"status": target.value,
                        "statusHistory": [*doc.get("statusHistory", []), entry],
                        "decision": decision, "updatedAt": now}
             if loan_note is not None:
                 changes["loanNote"] = loan_note
+            if doc.get("mintClaim") is not None:
+                changes["mintClaim"] = None
             tx.set(decision_ref, decision_doc)
             tx.update(app_ref, changes)
             return {"id": app_id, **doc, **changes}
 
         return _record(db.transaction())
+
+    def claim_for_mint(self, app_id, uid, now) -> None:
+        """KI-12, one transaction: re-read the application, re-check that approval is
+        allowed and that no other claim is active, then set mintClaim = {by, at}. Two
+        parallel claims conflict on the same document, so only one of them can succeed."""
+        db, fs = self._db, self._fs
+        ref = db.collection("applications").document(app_id)
+
+        @fs.transactional
+        def _claim(tx) -> None:
+            snap = ref.get(transaction=tx)
+            if not snap.exists:
+                raise NotFound(app_id)
+            doc = snap.to_dict()
+            check_transition(Status(doc["status"]), Status.UNDERWRITER_APPROVED,
+                             Actor.UNDERWRITER)
+            check_mint_claim(doc, now)
+            tx.update(ref, {"mintClaim": {"by": uid, "at": now}})
+
+        _claim(db.transaction())
+
+    def release_mint_claim(self, app_id, uid) -> None:
+        """After a failed mint, one transaction: clear the claim if it is still this user's."""
+        db, fs = self._db, self._fs
+        ref = db.collection("applications").document(app_id)
+
+        @fs.transactional
+        def _release(tx) -> None:
+            snap = ref.get(transaction=tx)
+            if snap.exists and ((snap.to_dict() or {}).get("mintClaim") or {}).get("by") == uid:
+                tx.update(ref, {"mintClaim": None})
+
+        _release(db.transaction())
 
     def list_decisions(self, app_id: str) -> list[dict]:
         q = self._db.collection("decisions").where(
