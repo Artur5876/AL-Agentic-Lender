@@ -81,14 +81,18 @@ def test_submission_stores_preview_and_approval_mints_final_rate(ber, qualifies,
 
 
 def test_audit_record_is_unchanged_by_the_green_fields():
-    """D1: greenIncentive and the new loanNote fields stay out of the audit record."""
+    """D7 (audit record v2): greenIncentive and the new loanNote fields stay out of the
+    audit record."""
     from app.decisions import build_audit_record
     client, repo, _ = make()
     app_id = submitted(client)
     decide(client, app_id, "underwriter_approved")
     stored = repo.get_application(app_id)
     record = build_audit_record(stored, stored["decision"], "memo")
-    assert set(record) == {"applicationId", "decision", "creditMemo", "valuation", "metrics"}
+    assert set(record) == {"auditVersion", "applicationId", "borrowerId", "borrowerName",
+                           "buyerType", "financials", "property", "decision", "creditMemo",
+                           "valuation", "metrics"}
+    assert "greenIncentive" not in record and "loanNote" not in record
     assert client.get(f"/applications/{app_id}/audit-check",
                       headers={"Authorization": "Bearer dev:uw-rachel:underwriter"}
                       ).json()["matches"] is True

@@ -4,8 +4,9 @@ Rebuilds the audit record from what Firestore holds now (application + decision 
 deliberation creditMemo), hashes it with the unchanged US-331 code, and compares it with
 the hash stored on-chain by LoanNote.getAuditHash(tokenId). Writes nothing.
 
-If anyone edits the stored decision, metrics, valuation or credit memo after approval, the
-recomputed hash no longer matches the on-chain one.
+If anyone edits the stored decision, metrics, valuation, credit memo, borrower, buyer type,
+financials or property after approval, the recomputed hash no longer matches the on-chain
+one (audit record v2, see decisions.build_audit_record).
 """
 
 from __future__ import annotations

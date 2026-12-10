@@ -44,11 +44,28 @@ def principal_cents(loan_amount: float) -> int:
     return int((Decimal(str(loan_amount)) * 100).quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
+AUDIT_VERSION = 2
+
+
 def build_audit_record(application: dict, decision: dict, credit_memo: str | None) -> dict:
     """The record whose SHA-256 goes on-chain. Everything in it is also stored in Firestore
-    (application + deliberation), so the hash can be recomputed later and compared."""
+    (application + deliberation), so the hash can be recomputed later and compared.
+
+    Version 2 (D7, supervisor feedback F3): also covers who borrows and what was applied for
+    (borrower, buyer type, the whole financials and property maps), so a change to the loan
+    amount, income, asking price or borrower after approval breaks the hash. Fields that
+    legitimately change after approval stay out: status, statusHistory, loanNote, payment,
+    brokerId, riskTier, aiRecommendation, greenIncentive, updatedAt.
+    No v1 compatibility: loan notes minted with the v1 record no longer match.
+    """
     return {
+        "auditVersion": AUDIT_VERSION,
         "applicationId": application["id"],
+        "borrowerId": application.get("borrowerId"),
+        "borrowerName": application.get("borrowerName"),
+        "buyerType": application.get("buyerType"),
+        "financials": application.get("financials"),
+        "property": application.get("property"),
         "decision": decision,
         "creditMemo": credit_memo,
         "valuation": application.get("valuation"),

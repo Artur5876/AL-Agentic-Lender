@@ -56,6 +56,57 @@ def test_changed_credit_memo_no_longer_matches():
     assert check(client, app_id).json()["matches"] is False
 
 
+# ---------- audit record v2 (D7, supervisor feedback F3) ----------
+
+def _set(doc, path, value):
+    *parents, leaf = path.split(".")
+    for key in parents:
+        doc = doc[key]
+    doc[leaf] = value
+
+
+@pytest.mark.parametrize("path,value", [
+    ("financials.loanAmount", 400000),
+    ("financials.grossAnnualIncome", 150000),
+    ("financials.monthlyDebts", 0),
+    ("financials.deposit", 10000),
+    ("financials.termYears", 35),
+    ("property.askingPrice", 450000),
+    ("property.ber", "A1"),
+    ("borrowerId", "borrower-someone-else"),
+    ("borrowerName", "Someone Else"),
+    ("buyerType", "subsequent"),
+])
+def test_change_after_approval_no_longer_matches(path, value):
+    client, repo, _, app_id = approved()
+    _set(repo._apps[app_id], path, value)  # someone edits the stored application
+    body = check(client, app_id).json()
+    assert body["matches"] is False
+    assert body["recomputedHash"] != body["onChainHash"]
+    assert body["storedHash"] == body["onChainHash"]
+
+
+def test_record_is_version_2():
+    client, repo, _, app_id = approved()
+    from app.decisions import build_audit_record
+    stored = repo.get_application(app_id)
+    record = build_audit_record(stored, stored["decision"], None)
+    assert record["auditVersion"] == 2
+    assert record["financials"] == stored["financials"]
+    assert record["property"] == stored["property"]
+
+
+def test_funded_then_closed_still_matches():
+    """Status, statusHistory and loanNote.chainStatus change after approval; they are not in
+    the record, so the hash still matches."""
+    client, repo, _, app_id = approved()
+    for to in ("funded", "closed"):
+        assert decide(client, app_id, to).status_code == 200
+        body = check(client, app_id).json()
+        assert body["matches"] is True and body["onChainStatus"] == to
+    assert repo.get_application(app_id)["status"] == "closed"
+
+
 def test_check_writes_nothing():
     client, repo, chain, app_id = approved()
     before_app, before_audits = copy.deepcopy(repo.get_application(app_id)), dict(chain.audits)
