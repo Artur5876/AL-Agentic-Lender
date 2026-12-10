@@ -5,6 +5,9 @@ applications shown on mock-up screen W-02 (one in every lifecycle state), and th
 M-05 message thread. All names, emails and figures are fictional.
 
 US-604: the data is consistent, because it goes through the backend's own code:
+- every application's valuation comes from the valuation model, exactly as the API does it
+  (integrations.estimate_value, saved like POST /valuations, linked like POST /applications).
+  There are no valuation numbers in this file, and it refuses to seed with the stub model;
 - metrics from the calculation module (integrations.compute_metrics), greenIncentive (US-501);
 - every application past "applied" has a stub committee deliberation + aiRecommendation,
   written by FirestoreRepository.record_deliberation (isStub: true, same shape as the API);
@@ -15,7 +18,14 @@ audit hash) and moved through the US-323 path, so GET /applications/{id}/audit-c
 matches: true. Without --chain they keep loanNote: null and a warning is printed. No made-up
 hashes are ever written.
 
+Story check (D9): before anything is wiped, the model valuations and calc-module metrics are
+checked against each application's W-02 story. It stops with a table (exit code 1) if an
+underwriter_approved / funded / closed application fails a calc check, if the declined one
+passes them all or its reason does not name a failing check, or if Aoife's live-demo
+application (AL-2026-0117) fails a check. Re-run it whenever the valuation model changes.
+
 Usage (emulators must be running, see README):
+    python scripts/seed_emulator.py --check-only   # story check only; no emulators needed
     export FIRESTORE_EMULATOR_HOST=localhost:8080
     export FIREBASE_AUTH_EMULATOR_HOST=localhost:9099
     python scripts/seed_emulator.py            # Firestore + Auth only
@@ -75,9 +85,8 @@ APPLICATIONS = [
          risk="medium", days_ago=0),
     dict(ref="AL-2026-0117", borrower="borrower-aoife", broker="broker-ciaran",
          status=Status.AI_DELIBERATED, county="Cork", ptype="semi_detached", beds=3, area=110,
-         ber="B2", asking=395000, loan=335000, income=95000, debts=300, deposit=60000,
-         risk="low", days_ago=0,
-         valuation=dict(estimate=380000, low=360000, high=400000, modelVersion="seed")),
+         ber="B2", asking=395000, loan=300000, income=95000, debts=300, deposit=95000,
+         risk="low", days_ago=0),
     dict(ref="AL-2026-0115", borrower="borrower-niamh", broker="broker-ciaran",
          status=Status.UNDERWRITER_APPROVED, county="Galway", ptype="terraced", beds=3,
          area=95, ber="C2", asking=320000, loan=240000, income=78000, debts=0,
@@ -96,9 +105,14 @@ APPLICATIONS = [
          risk="high", days_ago=2),
     dict(ref="AL-2026-0099", borrower="borrower-lucy", broker="broker-orla",
          status=Status.CLOSED, county="Waterford", ptype="semi_detached", beds=3, area=105,
-         ber="B3", asking=325000, loan=260000, income=88000, debts=200, deposit=65000,
+         ber="B3", asking=325000, loan=240000, income=88000, debts=200, deposit=85000,
          risk="low", days_ago=24),
 ]
+
+LIVE_DEMO_REF = "AL-2026-0117"  # Aoife: the application approved live in the demo
+MUST_PASS = {Status.UNDERWRITER_APPROVED, Status.FUNDED, Status.CLOSED}
+# Calc-module check -> the word a decline reason must use to name it.
+CHECK_WORDS = {"ltiOk": "LTI", "ltvOk": "LTV", "dtiOk": "DTI", "stressedDtiOk": "DTI"}
 
 UNDERWRITER = CurrentUser(uid="uw-rachel", role=Actor.UNDERWRITER, name="Rachel O'Connor")
 REASONS = {Status.CONDITIONALLY_APPROVED: "Approve subject to two more payslips.",
@@ -131,7 +145,70 @@ def _wipe(fs_host: str, auth_host: str) -> None:
         urllib.request.urlopen(urllib.request.Request(url, method="DELETE"), timeout=10)
 
 
-def _application_data(a: dict, names: dict) -> dict:
+def _property_spec(a: dict) -> dict:
+    """The POST /valuations body (PropertySpec) for one seed application."""
+    return {"county": a["county"], "floorAreaM2": a["area"], "bedrooms": a["beds"],
+            "propertyType": a["ptype"], "ber": a["ber"]}
+
+
+def model_valuations() -> dict[str, dict]:
+    """estimate_value for every seed application, as POST /valuations computes it.
+    Exits if the model is missing (stub fallback): seed values must come from the model."""
+    vals = {a["ref"]: integrations.estimate_value(_property_spec(a)) for a in APPLICATIONS}
+    if any(v["modelVersion"] == integrations.STUB_MODEL_VERSION for v in vals.values()):
+        sys.exit(f"Refusing to seed: the valuation model is missing, so estimate_value "
+                 f"returned the stub ({integrations.STUB_MODEL_VERSION}). Put the trained "
+                 f"model in ai/valuation/model.joblib (see ai/valuation/train.py).")
+    return vals
+
+
+def story_problems(a: dict, metrics: dict) -> list[str]:
+    """Why this application's numbers do not fit its W-02 story ([] if they do)."""
+    failed = [k for k, ok in metrics["checks"].items() if not ok]
+    problems = []
+    if a["status"] in MUST_PASS and failed:
+        problems.append(f"{a['status'].value} but fails a calc check")
+    if a["ref"] == LIVE_DEMO_REF and failed:
+        problems.append("live-demo application fails a calc check")
+    if a["status"] == Status.DECLINED:
+        reason = REASONS[Status.DECLINED]
+        if not failed:
+            problems.append("declined but passes every calc check")
+        elif not any(CHECK_WORDS[k] in reason for k in failed):
+            problems.append(f"decline reason {reason!r} names none of the failed checks")
+    return problems
+
+
+def story_check(valuations: dict[str, dict], names: dict) -> bool:
+    """Print the D9 table; return True if every application fits its story."""
+    rows, ok = [], True
+    for a in APPLICATIONS:
+        m = _application_data(a, names, _link(valuations[a["ref"]], None))["metrics"]
+        failed = [k for k, passed in m["checks"].items() if not passed]
+        problems = story_problems(a, m)
+        ok = ok and not problems
+        lti = "-" if m["lti"] is None else f"{m['lti']:.2f}"
+        rows.append((a["ref"], a["status"].value, f"{valuations[a['ref']]['estimate']:,.0f}",
+                     f"{a['asking']:,}", f"{a['loan']:,}", f"{m['ltv']:.1%}", lti,
+                     ", ".join(failed) or "-", "; ".join(problems) or "ok"))
+    head = ("ref", "status", "estimate", "asking", "loan", "LTV", "LTI", "failed checks",
+            "story")
+    widths = [max(len(r[i]) for r in [head, *rows]) for i in range(len(head))]
+    model = sorted({v["modelVersion"] for v in valuations.values()})
+    print(f"Story check (valuation model {', '.join(model)}):")
+    for r in [head, *rows]:
+        print("  " + "  ".join(c.ljust(w) for c, w in zip(r, widths, strict=True)))
+    return ok
+
+
+def _link(valuation: dict, valuation_id: str | None) -> dict:
+    """applications/{id}.valuation, as POST /applications links a saved valuation."""
+    linked = {k: valuation[k] for k in ("estimate", "low", "high", "modelVersion")}
+    linked["valuationId"] = valuation_id
+    return linked
+
+
+def _application_data(a: dict, names: dict, valuation: dict) -> dict:
     data = {
         "borrowerId": a["borrower"], "borrowerName": names[a["borrower"]],
         "brokerId": a["broker"], "buyerType": "first_time",
@@ -139,7 +216,7 @@ def _application_data(a: dict, names: dict) -> dict:
                        "deposit": a["deposit"], "loanAmount": a["loan"], "termYears": 30},
         "property": {"county": a["county"], "floorAreaM2": a["area"], "bedrooms": a["beds"],
                      "propertyType": a["ptype"], "ber": a["ber"], "askingPrice": a["asking"]},
-        "valuation": a.get("valuation"),
+        "valuation": valuation,
     }
     data["metrics"] = integrations.compute_metrics(data)  # same call as POST /applications
     data["greenIncentive"] = green_incentive(a["ber"], Settings().default_apr_bps)
@@ -210,7 +287,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--chain", action="store_true",
                         help="mint real loan notes on the local chain (anvil + deployed LoanNote)")
+    parser.add_argument("--check-only", action="store_true",
+                        help="run the story check and exit; writes nothing")
     args = parser.parse_args()
+    names = {uid: name for uid, name, _ in USERS}
+    valuations = model_valuations()
+    story_ok = story_check(valuations, names)
+    if not story_ok:
+        sys.exit("Story check FAILED: the model's valuations no longer fit the W-02 stories. "
+                 "Nothing was written. Change the synthetic loan/deposit values (keep "
+                 "loan + deposit = asking price; never edit a valuation) and run again.")
+    if args.check_only:
+        return
     fs_host, auth_host = _guard()
     import firebase_admin
     from firebase_admin import auth
@@ -229,7 +317,6 @@ def main() -> None:
     db = firestore.Client(project=PROJECT_ID, credentials=AnonymousCredentials())
     repo = FirestoreRepository(PROJECT_ID, client=db)
     now = datetime.now(UTC).replace(microsecond=0)
-    names = {}
 
     for uid, name, role in USERS:
         email = f"{uid.split('-', 1)[1]}@example.com"
@@ -238,11 +325,15 @@ def main() -> None:
             auth.set_custom_user_claims(uid, {"role": role})
         db.document(f"users/{uid}").set({"uid": uid, "email": email, "displayName": name,
                                          "role": role, "createdAt": now})
-        names[uid] = name
 
     for a in APPLICATIONS:
         start = now - timedelta(days=a["days_ago"], hours=12)
-        doc = new_application_doc(a["ref"], _application_data(a, names), a["borrower"], start)
+        # Saved like POST /valuations (by the borrower), then linked like POST /applications.
+        v = valuations[a["ref"]]
+        saved = repo.save_valuation({"inputs": _property_spec(a), **v,
+                                     "requestedBy": a["borrower"]}, start)
+        data = _application_data(a, names, _link(v, saved["id"]))
+        doc = new_application_doc(a["ref"], data, a["borrower"], start)
         doc["riskTier"] = a["risk"]
         db.document(f"applications/{a['ref']}").set(doc)
         try:
@@ -270,6 +361,8 @@ def main() -> None:
         stored = repo.get_application(a["ref"])
         note = stored.get("loanNote")
         notes[a["ref"]] = {"status": stored["status"],
+                           "valuation": {k: stored["valuation"][k]
+                                         for k in ("estimate", "modelVersion")},
                            "loanNote": None if note is None else
                            {k: note.get(k) for k in ("tokenId", "chainStatus", "aprBps")}}
     print(json.dumps({

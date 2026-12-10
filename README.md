@@ -86,6 +86,7 @@ the keys; the backend never prints them.
 ### Seed demo data (after the emulators are running)
 
 ```bash
+backend/.venv/bin/python scripts/seed_emulator.py --check-only   # story check only, writes nothing
 export FIRESTORE_EMULATOR_HOST=localhost:8080 FIREBASE_AUTH_EMULATOR_HOST=localhost:9099
 backend/.venv/bin/python scripts/seed_emulator.py           # Firestore + Auth only
 backend/.venv/bin/python scripts/seed_emulator.py --chain   # + real loan notes (needs the chain)
@@ -98,6 +99,23 @@ set (in `.env` or the shell). It checks the chain before writing anything.
 Creates fictional users (password `al-demo-pass`, emulator only) and the 7 applications from
 mock-up W-02, one in every status (US-604). The script **wipes the emulators first** and refuses
 to run unless both emulator variables are set and the project ID starts with `demo-`.
+
+**Valuations come from the model.** Each application's valuation is computed by the valuation
+model (`ai/valuation/model.joblib`) exactly as `POST /valuations` does it, saved in
+`valuations/` and linked to the application. The seed contains no valuation numbers, and it
+refuses to run if the model is missing (`modelVersion` `stub-0`).
+
+**Story check.** Before anything is wiped, the seed prints a table (ref, status, estimate,
+asking, loan, LTV, LTI, failed checks) and stops with exit code 1 if the numbers no longer fit
+the W-02 stories: an underwriter_approved / funded / closed application fails a calc-module
+check, the declined one passes them all (or its reason doesn't name the failing check), or
+Aoife's live-demo application (AL-2026-0117) fails a check. **Re-run the seed (with
+`--check-only` first) whenever the valuation model changes.** If the check fails, change the
+synthetic loan/deposit values in the script (keep loan + deposit = asking price), never the
+valuations.
+
+**Audit record v2.** Loan notes minted before the audit record v2 change (Dec 2026) give
+`matches: false` in the audit check. Re-run `seed_emulator.py --chain` to re-mint them.
 
 | Login | Role |
 |---|---|
