@@ -4,11 +4,15 @@ discount and the final rate (from the LoanMinted event) is stored in loanNote.ap
 
 Order for an approval (target underwriter_approved):
  1. check the state machine first (nothing touches the chain if the move is not allowed),
+    then take the mint claim (KI-12, D8: repo.claim_for_mint, one transaction). A second
+    decision while the claim is active gets DecisionInProgress (409 decision_in_progress),
+    so two approvals at the same moment cannot both mint,
  2. build the audit record and hash it (backend/app/audit.py),
  3. mint the loan note, 4. record the audit hash on-chain,
  5. THEN, in one repository transaction: status change + application.decision +
     application.loanNote + decisions/{id}.
-A chain failure raises MintFailed ("mint_failed"); the status is not changed.
+A chain failure raises MintFailed ("mint_failed"); the status is not changed and the claim
+is released, so Approve can be clicked again (KI-31). record_decision clears the claim.
 Conditional approval and decline do steps 1 and 5 only (no chain).
 """
 
@@ -73,6 +77,16 @@ def build_audit_record(application: dict, decision: dict, credit_memo: str | Non
     }
 
 
+def _release_claim(repo: Repository, app_id: str, uid: str) -> None:
+    """Best effort after a failed mint. If it fails too, the claim expires on its own after
+    MINT_CLAIM_TTL (5 minutes)."""
+    try:
+        repo.release_mint_claim(app_id, uid)
+    except Exception:
+        log.exception("Could not release the mint claim on application %s; it expires "
+                      "after 5 minutes", app_id)
+
+
 def apply_decision(application: dict, target: Status, user: CurrentUser, reason: str | None,
                    now: datetime, repo: Repository, chain: ChainClient,
                    settings: Settings) -> dict:
@@ -85,6 +99,8 @@ def apply_decision(application: dict, target: Status, user: CurrentUser, reason:
     hash_hex = audit_tx = None
 
     if target == Status.UNDERWRITER_APPROVED:
+        # KI-12: claim first; raises DecisionInProgress / a TransitionError if we lost.
+        repo.claim_for_mint(app_id, user.uid, now)
         deliberation = repo.get_deliberation(app_id)
         record = build_audit_record(application, decision,
                                     deliberation.get("creditMemo") if deliberation else None)
@@ -99,6 +115,7 @@ def apply_decision(application: dict, target: Status, user: CurrentUser, reason:
                                      ber_index(application["property"]["ber"]))
         except ChainError as exc:
             log.error("Mint failed for application %s: %s", app_id, exc)
+            _release_claim(repo, app_id, user.uid)
             raise MintFailed(f"The loan note could not be minted: {exc}") from exc
         try:
             audit_tx = chain.record_audit(minted["tokenId"], hash_hex)["txHash"]
@@ -107,6 +124,7 @@ def apply_decision(application: dict, target: Status, user: CurrentUser, reason:
             # Firestore record. Logged for manual follow-up; not repaired automatically.
             log.error("Audit hash NOT recorded for application %s: token %s (tx %s) is "
                       "orphaned on-chain: %s", app_id, minted["tokenId"], minted["txHash"], exc)
+            _release_claim(repo, app_id, user.uid)
             raise MintFailed(f"The audit hash could not be recorded: {exc}") from exc
         loan_note = {"tokenId": minted["tokenId"], "txHash": minted["txHash"],
                      "auditHash": hash_hex, "auditTxHash": audit_tx, "chainStatus": "minted",
