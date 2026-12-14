@@ -2,7 +2,7 @@ import pandas as pd
 import pytest
 
 from valuation.generate import MEDIANS_PATH, generate
-from valuation.train import predict, train
+from valuation.train import MODEL_VERSION, predict, train
 
 HOUSE = {"county": "Cork", "floorAreaM2": 110, "bedrooms": 3,
          "propertyType": "semi_detached", "ber": "B2"}
@@ -22,7 +22,7 @@ def test_prediction_has_a_range(trained):
     bundle, _ = trained
     result = predict(bundle, HOUSE)
     assert 0 < result["low"] < result["estimate"] < result["high"]
-    assert result["modelVersion"] == "gbr-1"
+    assert result["modelVersion"] == MODEL_VERSION
 
 
 def test_bigger_house_is_worth_more(trained):
