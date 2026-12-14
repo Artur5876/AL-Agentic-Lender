@@ -8,6 +8,7 @@ import threading
 
 import pytest
 from fastapi.testclient import TestClient
+from valuation.train import MODEL_VERSION
 
 from app import integrations
 from app.chain import FakeChain
@@ -15,7 +16,6 @@ from app.config import Settings
 from app.lifecycle import Actor, Status
 from app.main import create_app
 from app.repository import InMemoryRepository
-from valuation.train import MODEL_VERSION
 
 BORROWER = {"Authorization": "Bearer dev:borrower-aoife:borrower"}
 OTHER_BORROWER = {"Authorization": "Bearer dev:borrower-sean:borrower"}
