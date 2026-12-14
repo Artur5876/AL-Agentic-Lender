@@ -169,3 +169,7 @@ step Artur confirms a `core/<short-name>` branch created from an up-to-date deve
 | 3 | F5 KI-12 claim before minting (D8) + concurrency tests | US-251 / US-321 | Done (`072c7a9`, PR #56) |
 | 4 | F4 seed valuations from the model + story check (D9) | US-604 (AL-57) | Done (`cf54a6c`, PR #57; Aoife 300000/95000, Lucy 240000/85000, model gbr-1) |
 | 5 | Regression (all suites, Docker if possible) + docs (api, data-model, known-issues, core-sprint3) + release suggestions | all | Done (10 Dec: all suites green, Docker end-to-end verified) |
+| 6 | Follow Taras's `gbr-2` model (PR #60): seed -0115 loan/deposit 230,000/90,000; API test compares with `MODEL_VERSION` (Taras's #61, closed as superseded) | US-604 (AL-57) | Done (`316c8f7`, `67a0c89`, `4ca0a83`; PRs #62, #63; 14 Dec: backend 491 passed / 14 skipped, ai 192 passed, contracts 33 passing, story check 7/7, Docker `--chain` audit check `matches: true` ×3) |
+| 7 | Docs: README mobile `server.ip` step (missing since step 1) and the `gbr-2` rebuild commands; record step 6 | — | This branch |
+
+**Still to do before the freeze:** preview tag Tue 15 Dec; regression of the rules, mobile, web and `e2e --agents` suites on the final `develop`; final code zip from the tag; team decision on the base APR (KI-09).
