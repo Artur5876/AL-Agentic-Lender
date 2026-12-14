@@ -307,6 +307,9 @@ seen on the pull request, not here.
 | TC-604-07 | Seed without `--chain` (separate emulator), read back | 7 `valuations/` docs; each application's valuation = its saved doc (estimate, low, high, modelVersion gbr-1), `requestedBy` = the borrower; no "seed" model version | Pass |
 | TC-604-08 | Model missing (estimate_value returns `stub-0`) (`test_refuses_the_stub_model`) | Seed exits before writing | Pass |
 | TC-604-09 | Story-check rules (`test_seed_story_check.py`) | approved/funded/closed and -0117 must pass; declined must fail a check named in its reason; loan + deposit = asking | Pass (10 tests) |
+| TC-604-10 | `seed_emulator.py --check-only` after Taras retrained the model on Daft.ie listings (`gbr-2`, PR #60), old seed values (14 Dec) | Story check fails on -0115 (approved; estimate 263,000, loan 240,000, LTV 91.2 %); exit 1; nothing written | Pass |
+| TC-604-11 | Same, after -0115 loan/deposit 230,000/90,000 (Taras's proposal; loan + deposit = asking 320,000) | All 7 "ok" (-0115 LTV 87.5 %, LTI 2.95); exit 0 | Pass (PR #62) |
+| TC-604-12 | Docker rebuilt (API serves `gbr-2`), seed with `--chain`, audit check on -0115 / -0108 / -0099 (14 Dec) | Tokens 1–3; `matches: true` and chainStatus = onChainStatus for all three; tamper -0115 `metrics.ltv` 0.8745 → 0.5 gives `matches: false`, restore gives `true` | Pass |
 
 ### US-241 Portfolio stress test (Core backend for W-06)
 
