@@ -1,3 +1,4 @@
+"""Synthetic listings for fast unit tests only. The production model trains on real Daft.ie listings (daft.py)."""
 from pathlib import Path
 
 import numpy as np
