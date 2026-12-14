@@ -76,7 +76,7 @@ def valuate(client, **changes):
 def test_valuation_uses_the_model(client):
     body = valuate(client)
     assert body["isStub"] is False and body["valuationId"]
-    assert body["modelVersion"] == "gbr-1"
+    assert body["modelVersion"] == "gbr-2"
     assert 0 < body["low"] < body["estimate"] < body["high"]
 
 
