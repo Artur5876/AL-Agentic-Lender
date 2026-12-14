@@ -15,6 +15,7 @@ from app.config import Settings
 from app.lifecycle import Actor, Status
 from app.main import create_app
 from app.repository import InMemoryRepository
+from valuation.train import MODEL_VERSION
 
 BORROWER = {"Authorization": "Bearer dev:borrower-aoife:borrower"}
 OTHER_BORROWER = {"Authorization": "Bearer dev:borrower-sean:borrower"}
@@ -76,7 +77,7 @@ def valuate(client, **changes):
 def test_valuation_uses_the_model(client):
     body = valuate(client)
     assert body["isStub"] is False and body["valuationId"]
-    assert body["modelVersion"] == "gbr-1"
+    assert body["modelVersion"] == MODEL_VERSION
     assert 0 < body["low"] < body["estimate"] < body["high"]
 
 
