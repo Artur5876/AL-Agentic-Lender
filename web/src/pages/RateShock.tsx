@@ -35,9 +35,22 @@ export default function RateShock() {
 
   useEffect(() => {
     // Underwriters only: the API answers 403 to everyone else.
-    if (role === "underwriter") void run();
-    else setLoading(false);
-  }, [role, run]);
+    if (role !== "underwriter") return;
+    let cancelled = false;
+    runStressTest()
+      .then((result) => {
+        if (!cancelled) setData(result);
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : "Could not run the stress test.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [role]);
 
   const names = useMemo(
     () => new Map(apps.map((a) => [a.id, { borrower: a.borrowerName, reference: a.reference ?? a.id }])),

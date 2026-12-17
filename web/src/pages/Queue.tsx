@@ -51,8 +51,11 @@ export default function Queue() {
   // AL-25: decline / conditional approval open a dialog that insists on a written reason.
   const [reasonFor, setReasonFor] = useState<{ app: Application; outcome: DecisionOutcome } | null>(null);
 
+  // US-252 / feedback: approving a loan above the 90% LTV limit needs a written reason too.
+  const overLtvLimit = (app: Application) => app.metrics?.checks?.ltvOk === false;
+
   async function onDecide(app: Application, outcome: DecisionOutcome) {
-    if (outcome !== "underwriter_approved") {
+    if (outcome !== "underwriter_approved" || overLtvLimit(app)) {
       setReasonFor({ app, outcome });
       return;
     }
@@ -252,10 +255,28 @@ export default function Queue() {
 
       {reasonFor && (
         <ReasonDialog
-          title={reasonFor.outcome === "declined" ? "Decline application" : "Conditionally approve"}
+          title={
+            reasonFor.outcome === "declined"
+              ? "Decline application"
+              : reasonFor.outcome === "underwriter_approved"
+                ? "Approve above the 90% LTV limit"
+                : "Conditionally approve"
+          }
           subtitle={`${reasonFor.app.borrowerName} · ${reasonFor.app.id}`}
-          confirmLabel={reasonFor.outcome === "declined" ? "Decline" : "Conditionally approve"}
-          confirmClass={reasonFor.outcome === "declined" ? "bg-red-600" : "bg-amber-500"}
+          confirmLabel={
+            reasonFor.outcome === "declined"
+              ? "Decline"
+              : reasonFor.outcome === "underwriter_approved"
+                ? "Approve"
+                : "Conditionally approve"
+          }
+          confirmClass={
+            reasonFor.outcome === "declined"
+              ? "bg-red-600"
+              : reasonFor.outcome === "underwriter_approved"
+                ? "bg-green-600"
+                : "bg-amber-500"
+          }
           onCancel={() => setReasonFor(null)}
           onConfirm={async (reason) => {
             await decide(reasonFor.app.id, reasonFor.outcome, reason);
