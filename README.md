@@ -56,16 +56,21 @@ uvicorn app.main:app --reload
 
 ### Rebuild the valuation data and model (AI, optional)
 
-The trained model (`ai/valuation/model.joblib`) and its data are committed, so this is only
-needed to change them. Download `PPR-2025.csv` from propertypriceregister.ie into
-`ai/valuation/data/raw/` (not committed), then:
+The trained model (`ai/valuation/model.joblib`, `gbr-2`) and the cleaned listings
+(`ai/valuation/data/listings.csv`) are committed, so this is only needed to change them. Download
+the Ireland House Properties Dataset 2024 (Daft.ie listings, MIT licence) from
+kaggle.com/datasets/adnankhalid007/ireland-house-properties-dataset-2024 and save it as
+`ai/valuation/data/raw/daft-2024.csv` (not committed), then:
 
 ```bash
 cd ai && pip install -r requirements.txt
-python -m valuation.ppr        # clean PPR -> data/county_medians.csv
-python -m valuation.generate   # synthetic listings -> data/listings.csv
+python -m valuation.daft       # clean the export -> data/listings.csv
 python -m valuation.train      # model.joblib + data/metrics.json (MAE vs county baseline)
 ```
+
+Details and results: `docs/final-report-ai.md`. After a retrain, run
+`scripts/seed_emulator.py --check-only` (see below) and rebuild the API image
+(`docker compose up -d --build`), because the image contains the model.
 
 ### Stripe test keys (fast-track fee, US-151)
 
@@ -130,6 +135,21 @@ decided ones. With `--chain`, AL-2026-0115 (approved), -0108 (funded) and -0099 
 green rate 3.65 %) are minted through the real approval and US-323 paths, so their
 `GET /applications/{id}/audit-check` returns `matches: true`. **Without `--chain` they have
 `loanNote: null`** (the script prints a warning); no made-up hashes are ever written.
+
+### Mobile app (Android)
+
+Open the `mobile/AL-Mobile` folder (not the whole repo) in Android Studio and let Gradle sync.
+The app reads the API and emulator address from `server.ip` in `mobile/AL-Mobile/local.properties`
+(git-ignored; Android Studio creates the file on the first sync). Add one line with your PC's IPv4
+address (`ipconfig` on Windows, `ip addr` on Linux), then run the app:
+
+```properties
+server.ip=192.168.1.25
+```
+
+Without it the app uses `10.0.2.2`, which did not reach the emulators in our tests (KI-33), so set
+it even when running on the Android emulator. The PC and the phone or emulator must reach each
+other on ports 8000, 8080 and 9099.
 
 ## Tests
 

@@ -16,7 +16,7 @@ LISTINGS_PATH = VALUATION_DIR / "data" / "listings.csv"
 METRICS_PATH = VALUATION_DIR / "data" / "metrics.json"
 MODEL_PATH = VALUATION_DIR / "model.joblib"
 
-MODEL_VERSION = "gbr-1"
+MODEL_VERSION = "gbr-2"
 SEED = 11
 TEST_SIZE = .2
 RANGE_QUANTILES = (.1, .9)

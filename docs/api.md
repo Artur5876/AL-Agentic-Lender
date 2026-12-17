@@ -70,7 +70,7 @@ Everything below runs on your laptop. The app talks to the address in `server.ip
    curl -s -X POST localhost:8000/valuations -H "Authorization: Bearer $TOKEN" \
      -H 'Content-Type: application/json' \
      -d '{"county":"Cork","floorAreaM2":110,"bedrooms":3,"propertyType":"semi_detached","ber":"B2"}'
-   # -> 201 {"valuationId":"...","estimate":349000.0,"low":286000.0,"high":425000.0,"modelVersion":"gbr-1","isStub":false}
+   # -> 201 {"valuationId":"...","estimate":342000.0,"low":230000.0,"high":484000.0,"modelVersion":"gbr-2","isStub":false}
 
    curl -s -X POST localhost:8000/applications -H "Authorization: Bearer $TOKEN" \
      -H 'Content-Type: application/json' \
