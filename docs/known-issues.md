@@ -73,6 +73,7 @@ section e, `docs/sprint3/core-sprint3.md` section f), the AI stories, and the en
 | KI-37 | Borrower chat was tested with the seeded thread and messages added in the emulator UI, not end to end with portal replies (US-255). The broker is shown as "Your broker", not by name. | Low | US-141 | Mobile | — |
 | KI-38 | After a support request or review the borrower sees the reference or thank-you, but the app has no list of their past requests or reviews. | Low | US-161, US-162 | Mobile | Staff see them in Firestore |
 | KI-39 | The fee payment was tested end to end with real Stripe test keys (4242 card, "paid" shown, button hidden), but the confirm retry after the app closes mid-payment (see KI-19) was not tested by hand. | Low | US-151 | Mobile | Confirm is safe to repeat |
+| KI-42 | The web queue now asks for a written reason when an underwriter approves a loan above the 90% LTV limit, but the API does not check it: a direct `POST /applications/{id}/status` to `underwriter_approved` with no reason still succeeds (US-252). | Low | US-252 | Web + Core | Use the portal; the API check is not done |
 
 ## Fixed after supervisor feedback (8 Dec 2026)
 
