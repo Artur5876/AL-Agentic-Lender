@@ -119,6 +119,9 @@ Aoife's live-demo application (AL-2026-0117) fails a check. **Re-run the seed (w
 synthetic loan/deposit values in the script (keep loan + deposit = asking price), never the
 valuations.
 
+**Demo figures.** What the demo shows for Aoife (valuation, price check, rate shock, approval
+LTV/LTI/DTI) and the endpoint each value comes from: [docs/demo-figures.md](docs/demo-figures.md).
+
 **Audit record v2.** Loan notes minted before the audit record v2 change (Dec 2026) give
 `matches: false` in the audit check. Re-run `seed_emulator.py --chain` to re-mint them.
 
