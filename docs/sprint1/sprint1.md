@@ -5,7 +5,7 @@ property valuation and submit an application that appears in the broker/underwri
 data model, state machine, security rules and API running.* Planned: 19 stories, 67 points.
 
 Status values are left as **TBC** until the Scrum Master confirms them with each owner at the
-sprint review. Sections marked "To be written by …" are filled in by that owner.
+sprint review.
 
 ## a) Sprint backlog
 
@@ -38,7 +38,9 @@ section c) because the Sprint 1 end-to-end test depends on it.
 
 ## b) Use cases
 
-### UC-F1.1 Register / log in (US-101, US-102) — DRAFT - owner to check
+### UC-F1.1 Register / log in (US-101, US-102)
+
+Completed 18 Dec 2026 from the Sprint 1 code by Artur; check by Eoin pending.
 
 | | |
 |---|---|
@@ -47,8 +49,11 @@ section c) because the Sprint 1 end-to-end test depends on it.
 | **Main flow** | 1. Borrower opens M-01 and chooses Register. 2. Enters email and password (≥ 8 characters). 3. App creates the Firebase Auth account. 4. App writes `users/{uid}` with `uid`, `email`, `displayName`, `role: "borrower"`, `createdAt` (server time). 5. Borrower is signed in and stays signed in after restart until logout. |
 | **Alternative flows** | A1 Invalid email or weak password: clear message, nothing created. A2 Wrong credentials at login: error message. A3 Profile write rejected by the security rules: error shown, borrower cannot continue. |
 | **Postcondition** | Auth account and borrower profile exist |
+| **Sprint 1 code** | Steps 1–4 and A1–A3 as written (`RegisterScreen.kt`, `LoginScreen.kt` at `394745b`). Step 5 only in part: the Firebase SDK keeps the session, but the app always opened the login screen after a restart. Sprint 1: not yet; done in Sprint 3 (start screen from `currentUser`, Logout in the top bar, a70a5e8) |
 
-### UC-F1.2 Submit a loan application (US-112) — DRAFT - owner to check
+### UC-F1.2 Submit a loan application (US-112)
+
+Completed 18 Dec 2026 from the Sprint 1 code by Artur; check by Eoin pending.
 
 | | |
 |---|---|
@@ -57,10 +62,13 @@ section c) because the Sprint 1 end-to-end test depends on it.
 | **Main flow** | 1. Borrower fills M-03: buyer type, income, debts, deposit, loan amount, term. 2. App sends `POST /applications` with the ID token and the property from M-02. 3. API validates, stores the application with status Applied and returns its reference (e.g. `AL-2026-0122`). 4. App shows the reference and status. |
 | **Alternative flows** | A1 Invalid field: API returns 422 with the field name; app highlights it. A2 Token missing/expired: 401, app asks the borrower to sign in again. A3 `valuationId` not the borrower's: 400 `bad_valuation`. |
 | **Postcondition** | Application in Firestore with status `applied`; visible in the web pipeline (UC-F2.2) |
+| **Sprint 1 code** | As written (`LoanApplicationScreen.kt`, `ApplicationRepository.kt` at `394745b`). The form needs a valuation from M-02 first and takes the property from there. A1: field details from the 422 are shown under the matching field. A2: with no signed-in user the app says "Sign in before submitting an application."; any other 401 shows the API message, it does not open the login screen |
 
 US-111 (affordability) belongs to this feature but is a Sprint 2 story.
 
-### UC-F1.3 Fair-price property checker (US-121) — DRAFT - owner to check
+### UC-F1.3 Fair-price property checker (US-121)
+
+Completed 18 Dec 2026 from the Sprint 1 code by Artur; check by Eoin pending.
 
 | | |
 |---|---|
@@ -68,10 +76,13 @@ US-111 (affordability) belongs to this feature but is a Sprint 2 story.
 | **Main flow** | 1. Borrower enters county, floor area, bedrooms, property type, BER on M-02. 2. App validates the inputs (known counties, BER A1–G). 3. App calls `POST /valuations`. 4. App shows estimate, range and model version, with a loading state while waiting. |
 | **Alternative flows** | A1 Invalid input: message, no call. A2 API error: error state with retry. A3 Response has `isStub: true`: app labels the numbers as placeholder values. |
 | **Postcondition** | A `valuationId` the borrower can attach to the application |
+| **Sprint 1 code** | Steps 1–4 as written (`PropertyCheckerScreen.kt` at `394745b`): dropdowns with the 26 counties, 5 property types and 15 BER values; the asking price is entered here too and carried to M-03. A1 as written. A2: the error is shown ("API Error <code>"); there is no separate retry button, the borrower presses the button again. A3: not done, the app does not show `isStub` (not added later either; since US-403 the API returns the model with `isStub: false`) |
 
 US-122 (asking-price comparison) is a Sprint 2 story.
 
-### UC-F2.1 Role-based portal access (US-201, US-202, US-203) — DRAFT - owner to check
+### UC-F2.1 Role-based portal access (US-201, US-202, US-203)
+
+Completed 18 Dec 2026 from the Sprint 1 code by Artur; check by Ronel pending.
 
 | | |
 |---|---|
@@ -79,14 +90,18 @@ US-122 (asking-price comparison) is a Sprint 2 story.
 | **Main flow** | 1. User signs in on W-01. 2. Portal reads the `role` custom claim from the ID token. 3. Broker is routed to a pipeline of only their assigned files; underwriter to the full pipeline with decision controls. |
 | **Alternative flows** | A1 User has no role (a borrower): sent to a "no access" page. A2 Broker tries to read a file assigned to another broker: denied by the Firestore rules, not only hidden in the UI. |
 | **Postcondition** | User sees only the tools and data for their role |
+| **Sprint 1 code** | As written (`auth.tsx`, `ProtectedRoute.tsx`, `NoAccess.tsx`, `useApplications.ts` at `394745b`). A2 is enforced by the Firestore rules: Core rules tests TC-303-03 and TC-303-04 passed on 25 Oct |
 
-### UC-F2.2 Origination pipeline (US-211, US-212) — DRAFT - owner to check
+### UC-F2.2 Origination pipeline (US-211, US-212)
+
+Completed 18 Dec 2026 from the Sprint 1 code by Artur; check by Ronel pending.
 
 | | |
 |---|---|
 | **Actors** | Broker, Underwriter |
 | **Main flow** | 1. W-02 opens a live Firestore query (broker: `where brokerId == uid`). 2. Table shows applicant, property, amount, LTV, risk tier, status. 3. New or changed applications appear without a reload. 4. User filters by status, LTV band (≤ 80 %, 80–90 %, > 90 %) and risk tier. |
 | **Alternative flows** | A1 `metrics` or `riskTier` still null: shown as "—" / "unknown" band. A2 Query rejected (missing index or rule): error message. |
+| **Sprint 1 code** | As written (`Queue.tsx`, `useApplications.ts`, `types.ts` at `394745b`). The LTV band filter also has "Unknown". A2 shows "Could not load applications: <message>". The underwriter's Approve / Decline buttons (US-203) are on the same screen |
 
 ### UC-F3.1 Manage application lifecycle (US-301, US-302, US-303, US-304)
 
@@ -130,13 +145,16 @@ US-122 (asking-price comparison) is a Sprint 2 story.
 | **Main flow** | 1. Backend passes the application to the calculation module. 2. Module returns LTI, LTV (against the lower of price and valuation), DTI, stressed DTI and monthly repayment, plus pass/fail checks against configurable Central Bank limits. 3. Backend stores them in `applications/{id}.metrics`. |
 | **Alternative flows** | A1 Zero income: LTI and DTI are null and the checks fail. |
 
-### UC-F6.1 Repository and automatic tests (US-601, US-602, US-603) — DRAFT - owner to check
+### UC-F6.1 Repository and automatic tests (US-601, US-602, US-603)
+
+Completed 18 Dec 2026 from the Sprint 1 records by Artur (Core, owner of US-602).
 
 | | |
 |---|---|
 | **Actor** | Any team member |
 | **Main flow** | 1. Member pushes a branch and opens a pull request. 2. GitHub Actions runs the backend, ai, Firestore rules and web jobs. 3. The PR shows a green tick per job, or a red cross naming the folder that broke. 4. Reviewer merges only when the checks pass. |
 | **Alternative flow** | A job fails: the author fixes it on the same branch and the checks run again. |
+| **Sprint 1 record** | `.github/workflows/ci.yml` (ca0494c): the four jobs run on every pull request and on pushes to `main`. PR #5, Actions run 40192186971: all four green (TC-602-01, TC-602-02). Step 4 is the README rule "get one review before merging"; no branch protection setting is recorded in Sprint 1. Only US-602 is a Sprint 1 story. Mobile unit tests and the contracts were added to CI in Sprint 3 (c7f02de) |
 
 ## c) Per-story details
 
@@ -255,68 +273,204 @@ All Core results below come from runs on 25 Oct 2026 on branch `sprint1-core-fin
 | TC-602-02 | All jobs on the Sprint 1 PR | Green | Pass: ai 10 s, backend 17 s, firebase-rules 49 s, web 23 s |
 | TC-602-03 | Push a commit that breaks a backend test | `backend` job fails, others still pass | Not run |
 
-### US-101 Register — To be written by Mobile lead
+The Mobile and Web sections below (US-101 to US-212) were completed on 18 Dec 2026 from the
+code at the Sprint 1 end commit `394745b` (25 Oct 2026, read with `git show 394745b:<path>`)
+and, for mobile, the Mobile lead's Sprint 1 notes in `docs/sprint1/core-sprint1-docs.md`
+(commit e44bed5, 25 Oct 2026). A result is given only where a Sprint 1 record shows it.
+Anything built later is marked with its sprint and commit (Sprint 2 ended 15 Nov, Sprint 3 on
+29 Nov 2026).
 
-- **Wire frame:** M-01
-- **Test cases:**
-- **Design:**
-- **Implementation notes:**
+### US-101 Register (Mobile)
 
-### US-102 Log in / log out — To be written by Mobile lead
+Completed 18 Dec 2026 from the Sprint 1 code by Artur; check by Eoin pending.
 
-- **Wire frame:** M-01
-- **Test cases:**
-- **Design:**
-- **Implementation notes:**
+- **Wire frame:** M-01 (reached from Login with "Create Account").
+- **Design:** `screens/RegisterScreen.kt` (Jetpack Compose): display name, email, password,
+  confirm password. The app creates the Firebase Auth account first
+  (`createUserWithEmailAndPassword`), then writes `users/{uid}` with exactly `uid`, `email`,
+  `displayName`, `role: "borrower"` and `createdAt: FieldValue.serverTimestamp()`, the shape the
+  Firestore rules accept (US-303). Auth and Firestore go to the emulators (`firebase/FirebaseConfig.kt`).
+- **Implementation notes:** checks in order: display name required; email required and valid
+  (`Patterns.EMAIL_ADDRESS`); password required and at least 8 characters; confirmation required
+  and equal. Firebase errors (for example an email already in use) and a rejected profile write
+  are shown as text. On success the app opens M-02. `displayName` and `createdAt` were added on
+  25 Oct (6616e7b), after the Core rules test TC-303-10 had rejected the earlier map. Sprint 1
+  limits: the emulator address was hard-coded to `192.168.0.50` and passwords were shown as typed;
+  both fixed on 10 Dec 2026 (715602e, KI-33 and KI-32).
 
-### US-112 Submit application — To be written by Mobile lead
+| TC | Steps | Expected | Result |
+|---|---|---|---|
+| TC-101-01 | Register with a valid name, email and matching password of 8+ characters | Auth account created; app opens M-02 | Pass (Mobile lead's Sprint 1 notes: verified on the Auth emulator) |
+| TC-101-02 | Open `users/{uid}` in the Firestore emulator | Document ID = `uid`; `email`, `displayName`, `role: "borrower"` and a server `createdAt` present | Pass (Sprint 1 notes: profile and required fields verified) |
+| TC-101-03 | Blank or invalid email, password under 8 characters, different confirmation | Blocked with a message; nothing created | Not recorded in Sprint 1 (notes: "client validation implemented") |
+| TC-101-04 | Register an email already in use | Rejected by Firebase; error shown | Not recorded in Sprint 1 (notes: "implemented") |
 
-- **Wire frame:** M-03
-- **Test cases:**
-- **Design:**
-- **Implementation notes:**
+### US-102 Log in / log out (Mobile)
 
-### US-121 Property checker — To be written by Mobile lead
+Completed 18 Dec 2026 from the Sprint 1 code by Artur; check by Eoin pending.
 
-- **Wire frame:** M-02
-- **Test cases:**
-- **Design:**
-- **Implementation notes:**
+- **Wire frame:** M-01.
+- **Design:** `screens/LoginScreen.kt`: email and password, `signInWithEmailAndPassword` on the
+  Auth emulator; the Firebase SDK keeps the session. Logout calls `FirebaseAuth.signOut()`.
+- **Implementation notes:** checks email required and valid, password required. Wrong
+  credentials ("Invalid email or password") are reported apart from network errors ("Cannot reach
+  Firebase Auth emulator at 192.168.0.50:9099"). On success the app opens M-02. Sprint 1 limits:
+  navigation always started at the login screen (`startDestination = "login"`), so a kept session
+  did not skip it, and the Logout button was on the login screen itself (`TODO US-102` comment).
+  Sprint 1: not yet; done in Sprint 3 (start screen from `currentUser`, Logout in the top app bar,
+  a70a5e8, 28 Nov). The screen also had a "Test Emulator/API Connectivity" debug button
+  (`AuthEmulatorConnectivityTest`), removed on 18 Dec 2026 (80d7481).
 
-### US-201 Portal login — To be written by Web lead
+| TC | Steps | Expected | Result |
+|---|---|---|---|
+| TC-102-01 | Sign in as `aoife@example.com` / `al-demo-pass` on the Auth emulator | Signed in; app opens M-02 | Pass (Sprint 1 notes: verified) |
+| TC-102-02 | Sign in with a wrong password | Stays signed out; "Invalid email or password" | Not recorded in Sprint 1 (notes: "handling implemented") |
+| TC-102-03 | Restart the app after signing in | Still signed in; login screen skipped | Not met in Sprint 1: the notes report that the SDK kept the session, but the app opened the login screen. Done in Sprint 3 (a70a5e8) |
+| TC-102-04 | Log out | `currentUser` is null; back on the login screen | Not recorded in Sprint 1 (notes: sign-out call implemented, placement to be confirmed). Logout inside the app: Sprint 3 (a70a5e8) |
 
-- **Wire frame:** W-01
-- **Test cases:**
-- **Design:**
-- **Implementation notes:**
+### US-112 Submit application (Mobile)
 
-### US-202 Broker sees own files only — To be written by Web lead
+Completed 18 Dec 2026 from the Sprint 1 code by Artur; check by Eoin pending.
 
-- **Wire frame:** W-01, W-02
-- **Test cases:**
-- **Design:**
-- **Implementation notes:**
+- **Wire frame:** M-03.
+- **Design:** `screens/LoanApplicationScreen.kt` with `api/ApplicationRepository.kt` and
+  `api/ApiService.kt` (Retrofit). The form needs a valuation from M-02 first; the valuation and the
+  property (with asking price) are carried over. It sends `POST /applications` with
+  `Authorization: Bearer <Firebase ID token>`: `buyerType`, `financials` (gross annual income,
+  monthly debts, deposit, loan amount, term), `property` and `valuationId`.
+- **Implementation notes:** checks: valuation present, buyer type (first-time / subsequent)
+  chosen, income > 0, debts ≥ 0, deposit ≥ 0, loan > 0, term 5–35 years (the API's range). The
+  button shows "Submitting…" with a spinner. API errors in the standard shape
+  `{error:{code,message,details}}` are shown, with field details under the matching field (for
+  example `financials.termYears`). On success the screen shows the reference, `status` and
+  `statusLabel`. The API address was hard-coded (`192.168.0.50:8000` in `RetrofitClient.kt`) until
+  10 Dec 2026 (715602e). The borrower's own status screen came in Sprint 2 (a2e3116, 13 Nov).
 
-### US-203 Underwriter portfolio access — To be written by Web lead
+| TC | Steps | Expected | Result |
+|---|---|---|---|
+| TC-112-01 | Signed in, valuation done, valid financials, Submit | `POST /applications` returns 201 | Pass (Sprint 1 notes: 201 seen in the Docker logs) |
+| TC-112-02 | Look at the result | Reference, `status: "applied"` and `statusLabel: "Applied"` shown | Pass (Sprint 1 notes: applied status verified) |
+| TC-112-03 | Missing or invalid input, or a value the API rejects | Blocked in the app, or 422 with the field named under it | Not recorded in Sprint 1 (notes: "validation implemented") |
+| TC-112-04 | Submit with another borrower's `valuationId` | 400 `bad_valuation` | Not recorded for the app in Sprint 1 (the check is in the API) |
 
-- **Wire frame:** W-01, W-02
-- **Test cases:**
-- **Design:**
-- **Implementation notes:**
+### US-121 Property checker (Mobile)
 
-### US-211 Application queue — To be written by Web lead
+Completed 18 Dec 2026 from the Sprint 1 code by Artur; check by Eoin pending.
 
-- **Wire frame:** W-02
-- **Test cases:**
-- **Design:**
-- **Implementation notes:**
+- **Wire frame:** M-02.
+- **Design:** `screens/PropertyCheckerScreen.kt`: dropdowns for county (26), property type
+  (apartment, terraced, semi-detached, detached, bungalow) and BER (A1–G, 15 values); text fields
+  for floor area, bedrooms and asking price. It calls `POST /valuations` with the ID token and
+  passes the response (`valuationId`, `estimate`, `low`, `high`, `modelVersion`, `isStub`) and the
+  property on to M-03.
+- **Implementation notes:** checks county, floor area > 0, bedrooms > 0, property type, BER and
+  asking price > 0 before calling. Spinner while waiting; an API error shows "API Error <code>". The
+  result card shows estimate, low and high estimate, model version and valuation ID. Changing an
+  input clears the old result (`clearValuation()`). `isStub` is not shown (UC-F1.3 A3). When the
+  Sprint 1 notes were written the API still returned the stub (`stub-0`); the model was connected
+  at the Sprint 1 end (US-403). The asking-price comparison came in Sprint 2 (cc29176, 10 Nov, US-122).
 
-### US-212 Queue filters — To be written by Web lead
+| TC | Steps | Expected | Result |
+|---|---|---|---|
+| TC-121-01 | Valid property, "Get Fair-Value Estimate" | `POST /valuations` 201 with a `valuationId` | Pass (Sprint 1 notes: 201 seen in the Docker logs) |
+| TC-121-02 | Look at the result | Estimate, low/high, model version and valuation ID shown | Pass with the stub (Sprint 1 notes: estimate 380,000, low 360,000, high 400,000, `stub-0`, `isStub: true`) |
+| TC-121-03 | Empty county or BER, floor area 0, bedrooms 0, asking price 0 | Blocked with a message; no call | Not recorded in Sprint 1 (notes: "client validation implemented") |
+| TC-121-04 | Change an input after a valuation | Old result cleared; a new valuation is needed before M-03 | Not recorded in Sprint 1 (notes: "implemented") |
 
-- **Wire frame:** W-02
-- **Test cases:**
-- **Design:**
-- **Implementation notes:**
+### US-201 Portal login (Web)
+
+Completed 18 Dec 2026 from the Sprint 1 code by Artur; check by Ronel pending.
+
+- **Wire frame:** W-01.
+- **Design:** React + TypeScript + Vite (`web/`). `src/firebase.ts` connects to the Auth and
+  Firestore emulators in development. `src/auth.tsx` keeps the user and reads the role from the ID
+  token's `role` custom claim (`getIdTokenResult()`); only `broker` and `underwriter` count.
+  `components/ProtectedRoute.tsx`: no user → `/login`; no role (a borrower) → `/no-access`.
+- **Implementation notes:** `pages/Login.tsx`: email and password, `signInWithEmailAndPassword`,
+  then the queue; any failure shows "Sign-in failed. Check your email and password."
+  `pages/NoAccess.tsx` says there is no portal access and offers Sign out. Logout signs out and
+  reloads `/login`. Commit 0c2e9aa (24 Oct, AL-14).
+
+| TC | Steps | Expected | Result |
+|---|---|---|---|
+| TC-201-01 | Sign in as `rachel@example.com` (underwriter) | Queue with decision buttons | Not recorded in Sprint 1 |
+| TC-201-02 | Sign in as `ciaran@example.com` (broker) | Queue without decision buttons | Not recorded in Sprint 1 |
+| TC-201-03 | Sign in as a borrower (`aoife@example.com`) | "No portal access" page | Not recorded in Sprint 1 |
+| TC-201-04 | Wrong password | "Sign-in failed…", stays on W-01 | Not recorded in Sprint 1 |
+| TC-201-05 | Portal builds in CI | `npm ci` and `npm run build` succeed | Pass (CI `web` job on PR #5, run 40192186971; see US-602) |
+
+### US-202 Broker sees own files only (Web)
+
+Completed 18 Dec 2026 from the Sprint 1 code by Artur; check by Ronel pending.
+
+- **Wire frame:** W-01, W-02.
+- **Design:** `hooks/useApplications.ts`: a broker queries `applications` with
+  `where brokerId == uid`, ordered by `updatedAt`. The `where` is required, or the Firestore rules
+  reject the query: the rules are the real guard, not the UI (UC-F2.1 A2).
+- **Implementation notes:** live `onSnapshot` listener; a rejected query shows "Could not load
+  applications: …". Commit 0c2e9aa (24 Oct, AL-16).
+
+| TC | Steps | Expected | Result |
+|---|---|---|---|
+| TC-202-01 | Sign in as broker ciaran, open the queue | Only applications with `brokerId` = ciaran's uid | Not recorded in Sprint 1 |
+| TC-202-02 | Broker lists applications with / without `where brokerId == uid` (rules test) | Allowed / denied | Pass (Core rules test TC-303-04, 25 Oct) |
+| TC-202-03 | Broker reads an application assigned to another broker (rules test) | Denied | Pass (Core rules test TC-303-03, 25 Oct) |
+
+### US-203 Underwriter portfolio access (Web)
+
+Completed 18 Dec 2026 from the Sprint 1 code by Artur; check by Ronel pending.
+
+- **Wire frame:** W-01, W-02.
+- **Design:** an underwriter queries all `applications` (ordered by `updatedAt`). Decisions go
+  through the API, never straight to Firestore: `src/api.ts` `decide()` sends
+  `POST /applications/{id}/status` with `{to, reason}` and the ID token (84a1f26, 24 Oct); the API
+  checks the role and the state machine (US-302).
+- **Implementation notes:** Approve and Decline show only for underwriters and only on
+  `ai_deliberated` and `conditionally_approved` applications. Decline asks for a reason with
+  `window.prompt` (empty: nothing is sent). API errors (403, 409, 422) are shown above the table.
+  Sprint 1: no Conditional button and no reason dialog; done in Sprint 2 (c145f46, 14 Nov, AL-25).
+  A reason for approvals above 90% LTV: 18 Dec 2026 (web 49382bb, API 5b51f2d, KI-42).
+
+| TC | Steps | Expected | Result |
+|---|---|---|---|
+| TC-203-01 | Sign in as underwriter rachel, open the queue | All applications listed | Not recorded in Sprint 1 |
+| TC-203-02 | Underwriter lists all applications (rules test) | Allowed | Pass (Core rules test TC-303-05, 25 Oct) |
+| TC-203-03 | Approve an `ai_deliberated` application | Status Underwriter Approved; the row updates without a reload | Not recorded in Sprint 1 |
+| TC-203-04 | Decline, leave the reason empty | Nothing is sent | Not recorded in Sprint 1 |
+
+### US-211 Application queue (Web)
+
+Completed 18 Dec 2026 from the Sprint 1 code by Artur; check by Ronel pending.
+
+- **Wire frame:** W-02.
+- **Design:** `pages/Queue.tsx` table: applicant (name and reference), property (type, county,
+  asking price), amount, LTV, risk tier, status, and Decision for underwriters. Rows come from the
+  live `onSnapshot` listener, so new or changed applications appear without a reload.
+- **Implementation notes:** LTV is stored as a fraction and shown as a percentage with one
+  decimal; a missing `metrics` or `riskTier` shows "—". The footer shows "Showing X of Y" and says
+  that LTV and risk tier show "—" until the backend fills them in. Commit 0c2e9aa (24 Oct, AL-17).
+
+| TC | Steps | Expected | Result |
+|---|---|---|---|
+| TC-211-01 | Seed the emulators, sign in as rachel | The 7 seeded applications with the columns above | Not recorded in Sprint 1 |
+| TC-211-02 | Submit a new application while the queue is open | It appears without a reload | Not recorded in Sprint 1 |
+| TC-211-03 | Application with `metrics: null` | LTV and risk tier show "—" | Not recorded in Sprint 1 |
+
+### US-212 Queue filters (Web)
+
+Completed 18 Dec 2026 from the Sprint 1 code by Artur; check by Ronel pending.
+
+- **Wire frame:** W-02.
+- **Design:** three filters in `pages/Queue.tsx`, applied in the browser to the live list:
+  status, LTV band and risk tier (low, medium, high, or none). Bands from `ltvBand()` in
+  `src/types.ts`: ≤ 80% (`ltv <= 0.8`), 80–90% (`ltv <= 0.9`), > 90%, and Unknown when there is no LTV.
+- **Implementation notes:** the footer shows how many rows match. Commit 0c2e9aa (24 Oct, AL-18).
+
+| TC | Steps | Expected | Result |
+|---|---|---|---|
+| TC-212-01 | Filter status = Applied | Only applied rows | Not recorded in Sprint 1 |
+| TC-212-02 | Filter LTV band 80–90% | Only rows with 0.8 < LTV ≤ 0.9 | Not recorded in Sprint 1 |
+| TC-212-03 | Filter risk tier = none | Only rows without a risk tier | Not recorded in Sprint 1 |
 
 ### US-401 Cleaned housing dataset (AI)
 
@@ -456,6 +610,11 @@ All Core results below come from runs on 25 Oct 2026 on branch `sprint1-core-fin
 
 Based on the code in `develop` on 25 Oct 2026. The Scrum Master confirms the final list at the
 sprint review.
+
+Note (18 Dec 2026): this list was made from `develop` at 12:13 on 25 Oct (ca0494c). Later the
+same day, before the Sprint 1 end commit (`394745b`), US-101 (profile fields), US-112 (submit
+calls `POST /applications`), US-121 (calls `POST /valuations`) and US-401, US-402, US-403 and
+US-410 were merged; their sections in c) describe that end state.
 
 | ID | Reason |
 |---|---|
