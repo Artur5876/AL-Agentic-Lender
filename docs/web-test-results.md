@@ -30,7 +30,7 @@ Tested by hand on the local Docker stack (`develop`, 5 and 13-14 Dec 2026). Demo
 | TC-255-02 | Opened the same file as ciaran | His own messages on the right as "You" | Same | Pass | [Thread as ciaran](test-screenshots/web/TC-255-02-thread-as-ciaran.png) |
 | TC-255-03 | Typed a reply and clicked Send reply | Reply appears on the right at once, box clears, counter back to 0/2000 | Same, timestamped 15:21 | Pass | [Reply sent](test-screenshots/web/TC-255-03-reply-sent.png) |
 | TC-255-04 | Left the reply box empty | Send reply is disabled | Button greyed out | Pass | [Send disabled](test-screenshots/web/TC-255-04-send-disabled-when-empty.png) |
-| TC-255-05 | Sent a reply, looked at the mobile app | Reply shows in the app without a refresh | [Check with Eoin's app and fill in] | To run | App screenshot |
+| TC-255-05 | Opened Aoife's chat on AL-2026-0117 in the mobile app (Eoin), sent a reply as rachel from the loan file | Reply shows in the app without a refresh | "Test test" sent at 12:29 on 18 Dec appeared in the app straight away on the left as "Lending officer", no refresh. Aoife's answer from the app then showed in the portal | Pass | [App before](test-screenshots/web/TC-255-05-app-before-reply.png), [Sent from portal](test-screenshots/web/TC-255-05-reply-sent-from-portal.png), [Reply in app](test-screenshots/web/TC-255-05-reply-in-app.png), [Answer in portal](test-screenshots/web/TC-255-05-portal-after-app-reply.png) |
 
 ## Known limits
 
