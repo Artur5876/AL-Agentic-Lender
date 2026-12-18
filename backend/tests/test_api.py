@@ -233,6 +233,34 @@ def test_decline_without_reason_is_422(client):
     assert r.json()["error"]["code"] == "reason_required"
 
 
+# US-252 / KI-42: loan 360,000 on a 395,000 asking price with no valuation is LTV 91.1%.
+OVER_LTV_APPLICATION = {**APPLICATION, "financials": {
+    **APPLICATION["financials"], "deposit": 35000, "loanAmount": 360000}}
+
+
+def test_approve_above_ltv_limit_without_reason_is_422(client, repo):
+    body = submit(client, body=OVER_LTV_APPLICATION).json()
+    assert body["metrics"]["checks"]["ltvOk"] is False
+    r = client.post(f"/applications/{body['id']}/status",
+                    json={"to": "underwriter_approved"}, headers=UNDERWRITER)
+    assert r.status_code == 422
+    assert r.json()["error"]["code"] == "reason_required"
+    # Nothing changed and no loan note was minted.
+    app = repo.get_application(body["id"])
+    assert app["status"] == "ai_deliberated" and app.get("loanNote") is None
+    assert app.get("mintClaim") is None
+
+
+def test_approve_above_ltv_limit_with_reason_is_allowed(client):
+    app_id = submit(client, body=OVER_LTV_APPLICATION).json()["id"]
+    r = client.post(f"/applications/{app_id}/status",
+                    json={"to": "underwriter_approved", "reason": "Guarantor in place"},
+                    headers=UNDERWRITER)
+    assert r.status_code == 200
+    assert r.json()["status"] == "underwriter_approved"
+    assert r.json()["decision"]["reason"] == "Guarantor in place"
+
+
 def test_unknown_application_is_404(client):
     r = client.post("/applications/AL-2026-9999/status", json={"to": "funded"},
                     headers=UNDERWRITER)

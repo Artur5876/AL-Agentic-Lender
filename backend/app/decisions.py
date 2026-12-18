@@ -4,7 +4,8 @@ discount and the final rate (from the LoanMinted event) is stored in loanNote.ap
 
 Order for an approval (target underwriter_approved):
  1. check the state machine first (nothing touches the chain if the move is not allowed),
-    then take the mint claim (KI-12, D8: repo.claim_for_mint, one transaction). A second
+    and that an approval above the LTV limit has a reason (US-252, KI-42), then take the
+    mint claim (KI-12, D8: repo.claim_for_mint, one transaction). A second
     decision while the claim is active gets DecisionInProgress (409 decision_in_progress),
     so two approvals at the same moment cannot both mint,
  2. build the audit record and hash it (backend/app/audit.py),
@@ -27,7 +28,7 @@ from .auth import CurrentUser
 from .chain import ChainClient, ChainError, borrower_ref
 from .config import Settings
 from .green import ber_index
-from .lifecycle import Status, check_transition
+from .lifecycle import Status, check_ltv_override, check_transition
 from .repository import Repository
 
 log = logging.getLogger("al.decisions")
@@ -92,6 +93,7 @@ def apply_decision(application: dict, target: Status, user: CurrentUser, reason:
                    settings: Settings) -> dict:
     app_id = application["id"]
     check_transition(Status(application["status"]), target, user.role, reason)
+    check_ltv_override(target, application.get("metrics"), reason)
 
     cleaned = reason.strip() if reason and reason.strip() else None
     decision = {"outcome": target.value, "reason": cleaned, "by": user.uid, "at": now}

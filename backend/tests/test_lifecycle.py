@@ -18,6 +18,7 @@ from app.lifecycle import (
     ReasonRequired,
     Status,
     allowed_next,
+    check_ltv_override,
     check_transition,
     history_entry,
     is_final,
@@ -93,6 +94,32 @@ def test_reason_required_for_decline_and_conditional(target, reason):
 
 def test_approve_needs_no_reason():
     check_transition(Status.AI_DELIBERATED, Status.UNDERWRITER_APPROVED, Actor.UNDERWRITER)
+
+
+# ---------- US-252 / KI-42: approval above the LTV limit ----------
+
+OVER_LTV = {"ltv": 0.93, "checks": {"ltvOk": False}}
+WITHIN_LTV = {"ltv": 0.85, "checks": {"ltvOk": True}}
+
+
+@pytest.mark.parametrize("reason", [None, "", "   "])
+def test_approve_above_ltv_limit_needs_reason(reason):
+    with pytest.raises(ReasonRequired, match="LTV limit"):
+        check_ltv_override(Status.UNDERWRITER_APPROVED, OVER_LTV, reason)
+
+
+def test_approve_above_ltv_limit_with_reason_is_allowed():
+    check_ltv_override(Status.UNDERWRITER_APPROVED, OVER_LTV, "Strong savings record")
+
+
+@pytest.mark.parametrize("metrics", [WITHIN_LTV, None, {}, {"checks": {}}])
+def test_approve_within_ltv_limit_or_without_metrics_needs_no_reason(metrics):
+    check_ltv_override(Status.UNDERWRITER_APPROVED, metrics, None)
+
+
+@pytest.mark.parametrize("target", [s for s in Status if s != Status.UNDERWRITER_APPROVED])
+def test_ltv_rule_only_applies_to_approval(target):
+    check_ltv_override(target, OVER_LTV, None)
 
 
 def test_history_entry_trims_reason():
