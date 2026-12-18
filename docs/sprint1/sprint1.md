@@ -414,6 +414,7 @@ All Core results below come from runs on 25 Oct 2026 on branch `sprint1-core-fin
   running Docker container (`docker compose up --build`; `/health` ok, `estimate_value` returns
   the numbers above, the raw PPR file is not in the image). Not yet run end to end through the
   Auth emulator with a real token. `cd backend && pytest -q` → **107 passed**.
+- Since 14 Dec 2026 (gbr-2, real 2024 listings) the same property gives €342,000; see [docs/demo-figures.md](../demo-figures.md).
 
 | TC | Steps | Expected | Result |
 |---|---|---|---|
@@ -439,6 +440,7 @@ All Core results below come from runs on 25 Oct 2026 on branch `sprint1-core-fin
   the repository root). Example (the application above with the €349,000 valuation): LTI 3.53,
   LTV 0.96 (fails the 90% limit), DTI 0.24, stressed DTI 0.29, repayment €1,599.34 per month.
   `cd ai && pytest -q` → **45 passed** (27 of them for this module).
+- Since 14 Dec 2026 (gbr-2, real 2024 listings) the same property gives €342,000; see [docs/demo-figures.md](../demo-figures.md).
 
 | TC | Steps | Expected | Result |
 |---|---|---|---|
