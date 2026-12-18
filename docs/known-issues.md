@@ -28,6 +28,7 @@ section e, `docs/sprint3/core-sprint3.md` section f), the AI stories, and the en
 | KI-06 | The approval likelihood is a fixed rule from LTI, LTV and DTI, not calibrated on real lending outcomes. | Low | US-405 | AI | Labelled "indicative only" wherever it is shown |
 | KI-07 | The valuation agent runs a local model (`llama3.2:3b`) on CPU, so one committee run takes about 2–3 minutes. | Low | US-421 | AI | — |
 | KI-08 | The end-to-end test needs Docker and LLM keys, so CI does not run it; it is run by hand before each review. | Low | US-605 | All | See `docs/e2e/README.md` |
+| KI-43 | No end-to-end report with the real AI agents on the final version: every report in `docs/e2e/` used the stub committee, and the latest one the previous valuation model (gbr-1). The agents are covered by the `ai` unit tests, but the whole scenario has not been recorded with `--agents`. | Medium | US-605 | AI | Run `scripts/e2e_main_scenario.py --agents` on a fresh stack as in `docs/e2e/README.md` and commit the report |
 
 ## Core: API, database, blockchain
 
