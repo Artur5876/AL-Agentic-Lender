@@ -429,7 +429,7 @@ Completed 18 Dec 2026 from the Sprint 1 code by Artur; check by Ronel pending.
   `ai_deliberated` and `conditionally_approved` applications. Decline asks for a reason with
   `window.prompt` (empty: nothing is sent). API errors (403, 409, 422) are shown above the table.
   Sprint 1: no Conditional button and no reason dialog; done in Sprint 2 (c145f46, 14 Nov, AL-25).
-  A reason for approvals above 90% LTV: 18 Dec 2026 (49382bb).
+  A reason for approvals above 90% LTV: 18 Dec 2026 (web 49382bb, API 5b51f2d, KI-42).
 
 | TC | Steps | Expected | Result |
 |---|---|---|---|

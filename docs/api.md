@@ -266,6 +266,9 @@ changing the status. The response (and the Firestore document) then contains:
 Minting takes a few seconds: show a spinner on the button. If it fails the API returns
 `502 mint_failed`, the status stays as it was, and the underwriter can try again.
 `conditionally_approved` and `declined` (reason required) set `decision` but never mint.
+`underwriter_approved` needs a reason too when the application is above the LTV limit
+(`metrics.checks.ltvOk` is `false`, US-252): without one the API returns `422 reason_required`
+and nothing is minted.
 
 **Two decisions at the same moment (KI-12):** before minting, the approval takes a claim on the
 application (`mintClaim`, see data-model.md) in one transaction. While another request's claim is
