@@ -76,4 +76,4 @@ venv.bak/
 .claude/
 
 # Other
-ai/valuation/data/raw/
+ai/valuation/data/raw/.idea/
