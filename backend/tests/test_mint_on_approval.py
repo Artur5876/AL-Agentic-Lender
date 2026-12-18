@@ -74,7 +74,10 @@ def test_approve_mints_and_stores_loan_note():
     minted = chain.loans[1]
     assert minted["to"] == chain.bank_address
     assert minted["principalCents"] == 33_500_000
-    assert minted["aprBps"] == 390 and minted["termYears"] == 30
+    # US-501: the sample property is BER B2, so the contract takes 25 bps off the base 390.
+    assert minted["baseAprBps"] == 390 and minted["berIndex"] == 4
+    assert minted["aprBps"] == 365 and minted["termYears"] == 30
+    assert (note["aprBps"], note["baseAprBps"], note["greenDiscountBps"]) == (365, 390, 25)
     assert minted["borrowerRef"] == hashlib.sha256(b"borrower-aoifetest-salt").digest()
     assert b"aoife" not in minted["borrowerRef"]  # no personal data on-chain
 

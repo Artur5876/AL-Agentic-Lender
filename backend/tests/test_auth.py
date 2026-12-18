@@ -76,6 +76,19 @@ PROTECTED = [
     pytest.param("GET", "/applications/{id}", None, id="GET /applications/{id}"),
     pytest.param("POST", "/applications/{id}/status", {"to": "underwriter_approved"},
                  id="POST /applications/{id}/status"),
+    # US-304; its 403/400 cases are in test_broker_assignment.py
+    pytest.param("POST", "/applications/{id}/broker", {"brokerId": "broker-orla"},
+                 id="POST /applications/{id}/broker"),
+    # US-332; its 403/404/409/502 cases are in test_audit_check.py
+    pytest.param("GET", "/applications/{id}/audit-check", None,
+                 id="GET /applications/{id}/audit-check"),
+    # US-241; its 403 and result cases are in test_stress_test.py
+    pytest.param("POST", "/stress-test", None, id="POST /stress-test"),
+    # US-151; its 403/404/409/502/503 cases are in test_payments.py
+    pytest.param("POST", "/applications/{id}/payments", None,
+                 id="POST /applications/{id}/payments"),
+    pytest.param("POST", "/applications/{id}/payments/pi_x/confirm", None,
+                 id="POST /applications/{id}/payments/{paymentId}/confirm"),
 ]
 
 

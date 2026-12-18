@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "../auth";
 import { useApplications } from "../hooks/useApplications";
 import { decide, type DecisionOutcome } from "../api";
+import ReasonDialog from "../components/ReasonDialog";
 import {
   LTV_BAND_LABELS,
   RISK_TIERS,
@@ -32,6 +34,8 @@ export default function Queue() {
   const [band, setBand] = useState<LtvBand | "all">("all");
   const [risk, setRisk] = useState<RiskTier | "none" | "all">("all");
   const [actionError, setActionError] = useState<string | null>(null);
+  // AL-24: minting takes a few seconds, so the row that is waiting on the API shows a spinner and its buttons are off.
+  const [busy, setBusy] = useState<{ id: string; outcome: DecisionOutcome } | null>(null);
 
   const rows = useMemo(
     () =>
@@ -44,20 +48,27 @@ export default function Queue() {
     [apps, status, band, risk],
   );
 
+  // AL-25: decline / conditional approval open a dialog that insists on a written reason.
+  const [reasonFor, setReasonFor] = useState<{ app: Application; outcome: DecisionOutcome } | null>(null);
+
+  // US-252 / feedback: approving a loan above the 90% LTV limit needs a written reason too.
+  const overLtvLimit = (app: Application) => app.metrics?.checks?.ltvOk === false;
+
   async function onDecide(app: Application, outcome: DecisionOutcome) {
-    let reason: string | undefined;
-    if (outcome !== "underwriter_approved") {
-      // US-252: declining / conditionally approving needs a written reason.
-      const typed = window.prompt("Reason (required):");
-      if (!typed || !typed.trim()) return;
-      reason = typed.trim();
+    if (outcome !== "underwriter_approved" || overLtvLimit(app)) {
+      setReasonFor({ app, outcome });
+      return;
     }
     setActionError(null);
+    setBusy({ id: app.id, outcome });
     try {
-      await decide(app.id, outcome, reason);
+      await decide(app.id, outcome);
       // No manual refresh needed: the live listener picks up the change.
     } catch (e) {
+      // e.g. 502 mint_failed: the status is unchanged, so the underwriter can simply try again.
       setActionError(e instanceof Error ? e.message : "Could not save the decision.");
+    } finally {
+      setBusy(null);
     }
   }
 
@@ -79,6 +90,9 @@ export default function Queue() {
       <main className="p-6 space-y-4">
         <div className="flex flex-wrap items-end gap-4">
           <h2 className="text-lg font-semibold text-slate-900 mr-auto">Application queue</h2>
+          <Link to="/simulator" className="text-sm text-indigo-700 hover:underline">
+            Rate shock simulator →
+          </Link>
           <label className="text-xs text-slate-500">
             Status
             <select
@@ -167,7 +181,9 @@ export default function Queue() {
                 return (
                   <tr key={a.id}>
                     <td className="px-4 py-3">
-                      <div className="font-medium text-slate-900">{a.borrowerName}</div>
+                      <Link to={`/applications/${a.id}`} className="font-medium text-indigo-700 hover:underline">
+                        {a.borrowerName}
+                      </Link>
                       <div className="text-xs text-slate-500">{a.id}</div>
                     </td>
                     <td className="px-4 py-3">
@@ -194,13 +210,31 @@ export default function Queue() {
                           <div className="flex gap-2">
                             <button
                               onClick={() => onDecide(a, "underwriter_approved")}
-                              className="rounded bg-green-600 px-2 py-1 text-xs text-white"
+                              disabled={busy !== null}
+                              className="rounded bg-green-600 px-2 py-1 text-xs text-white disabled:opacity-50"
                             >
-                              Approve
+                              {busy?.id === a.id && busy.outcome === "underwriter_approved" ? (
+                                <span className="inline-flex items-center gap-1">
+                                  <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                                  Minting loan note…
+                                </span>
+                              ) : (
+                                "Approve"
+                              )}
                             </button>
+                            {a.status === "ai_deliberated" && (
+                              <button
+                                onClick={() => onDecide(a, "conditionally_approved")}
+                                disabled={busy !== null}
+                                className="rounded bg-amber-500 px-2 py-1 text-xs text-white disabled:opacity-50"
+                              >
+                                Conditional
+                              </button>
+                            )}
                             <button
                               onClick={() => onDecide(a, "declined")}
-                              className="rounded bg-red-600 px-2 py-1 text-xs text-white"
+                              disabled={busy !== null}
+                              className="rounded bg-red-600 px-2 py-1 text-xs text-white disabled:opacity-50"
                             >
                               Decline
                             </button>
@@ -218,6 +252,38 @@ export default function Queue() {
           Showing {rows.length} of {apps.length}. LTV and risk tier show “—” until the backend fills them in.
         </p>
       </main>
+
+      {reasonFor && (
+        <ReasonDialog
+          title={
+            reasonFor.outcome === "declined"
+              ? "Decline application"
+              : reasonFor.outcome === "underwriter_approved"
+                ? "Approve above the 90% LTV limit"
+                : "Conditionally approve"
+          }
+          subtitle={`${reasonFor.app.borrowerName} · ${reasonFor.app.id}`}
+          confirmLabel={
+            reasonFor.outcome === "declined"
+              ? "Decline"
+              : reasonFor.outcome === "underwriter_approved"
+                ? "Approve"
+                : "Conditionally approve"
+          }
+          confirmClass={
+            reasonFor.outcome === "declined"
+              ? "bg-red-600"
+              : reasonFor.outcome === "underwriter_approved"
+                ? "bg-green-600"
+                : "bg-amber-500"
+          }
+          onCancel={() => setReasonFor(null)}
+          onConfirm={async (reason) => {
+            await decide(reasonFor.app.id, reasonFor.outcome, reason);
+            setReasonFor(null);
+          }}
+        />
+      )}
     </div>
   );
 }

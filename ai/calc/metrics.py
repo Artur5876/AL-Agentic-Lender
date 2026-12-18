@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 
 from calc.config import Limits, DEFAULT_LIMITS
+from calc.likelihood import approval_likelihood
 from common.app import Application
 from common.enums import Buyer, LimitedBy
 
@@ -41,6 +42,7 @@ class Metrics:
                 "dtiOk": self.is_dti_ok(),
                 "stressedDtiOk": self.is_stressed_dti_ok(),
             },
+            "approvalLikelihood": approval_likelihood(self),
         }
 
 
@@ -86,6 +88,14 @@ class MortgageCalculator:
             "differencePct": round(difference_pct, 4),
             "overValued": difference_pct > self.limits.overvaluation_threshold,
         }
+
+    def stressed_repayment(self, loan_amount: float, years: int) -> float:
+        rate = self.limits.base_apr + self.limits.stress_buffer
+        return self.monthly_repayment(loan_amount, rate, years)
+
+    @staticmethod
+    def monthly_surplus(income: float, monthly_debts: float, repayment: float) -> float:
+        return round(income / 12 - monthly_debts - repayment, 2)
 
     @staticmethod
     def monthly_repayment(principal: float, rate: float, years: int) -> float:

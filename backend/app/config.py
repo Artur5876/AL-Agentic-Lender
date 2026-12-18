@@ -6,7 +6,7 @@ Never put real keys in this file or in .env.example.
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     # Projects whose ID starts with "demo-" can only ever talk to the emulators.
     firebase_project_id: str = "demo-al-group11"
 
-    # S1 stand-in for US-304 (broker assignment): every new application goes to this broker.
+    # US-304: broker for new applications that do not name one (brokerId in the request).
     default_broker_uid: str | None = None
 
     # Origins allowed to call the API from a browser (the React dev server).
@@ -46,6 +46,22 @@ class Settings(BaseSettings):
     borrower_ref_salt: SecretStr | None = None
     # S2 default APR for the loan note, in basis points (390 = 3.90 %).
     default_apr_bps: int = 390
+
+    # ----- AI committee (US-414) -----
+    # "agents" = the real committee in ai/committee.py (needs the LLM keys, .env.example).
+    # "stub" = the rule-based placeholder in integrations.py: tests, or no keys.
+    committee_mode: Literal["stub", "agents"] = "stub"
+
+    # ----- fast-track appraisal fee (US-151), Stripe TEST MODE ONLY -----
+    # "stripe" = Stripe API with the test keys below; "fake" = in-memory, no network (tests).
+    payment_mode: Literal["stripe", "fake"] = "stripe"
+    # Stripe's own variable names (no AL_ prefix). Only in .env; must be sk_test_ / pk_test_,
+    # otherwise the payment endpoints refuse with 503 payments_not_configured.
+    stripe_secret_key: SecretStr | None = Field(
+        default=None, validation_alias=AliasChoices("STRIPE_SECRET_KEY", "stripe_secret_key"))
+    stripe_publishable_key: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("STRIPE_PUBLISHABLE_KEY", "stripe_publishable_key"))
 
 
 @lru_cache

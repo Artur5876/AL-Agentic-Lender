@@ -32,7 +32,7 @@ Status: **draft, not yet agreed.**
 | `decisions/{decisionId}` | API only | Staff who can see the application | S2 |
 | `payments/{paymentId}` | API only (after Stripe confirms) | Owner; underwriters | S3 |
 | `supportRequests/{id}` | Borrower creates own (rules) | Owner; staff | S3 |
-| `reviews/{id}` | Borrower creates own (rules) | Owner; underwriters | S3 |
+| `reviews/{id}` | Borrower creates own (rules) | Owner; staff (brokers + underwriters) | S3 |
 | `counters/{name}` | API only | Nobody | S1 |
 
 Messages are a subcollection of the application (not a top-level `messages` collection as listed in
@@ -62,7 +62,7 @@ The document ID is the human reference, e.g. `AL-2026-0117` (matches the mock-up
 | `reference` | string | API | Same as document ID |
 | `borrowerId` | string | API | UID from the caller's token |
 | `borrowerName` | string | API | Copied so the pipeline needs no extra read |
-| `brokerId` | string or null | API | Assigned broker UID (US-304). S1: default broker from config, or null |
+| `brokerId` | string or null | API | Assigned broker UID (US-304). At submission: the optional `brokerId` in the request, else `AL_DEFAULT_BROKER_UID`, else null. Changed only by an underwriter via `POST /applications/{id}/broker`. Must be a user whose `users/{uid}.role` is `broker` (only the Admin SDK can write that role). Not part of the audit hash, so reassigning never breaks US-332 |
 | `status` | string | API | Code from section 3 |
 | `statusHistory` | array of map | API | `{status, at, by, role, reason}` appended on every change |
 | `buyerType` | string | client input | `first_time` or `subsequent` |
@@ -70,12 +70,14 @@ The document ID is the human reference, e.g. `AL-2026-0117` (matches the mock-up
 | `financials` | map | client input | `grossAnnualIncome`, `monthlyDebts`, `deposit`, `loanAmount`, `termYears` |
 | `property` | map | client input | `county`, `floorAreaM2`, `bedrooms`, `propertyType`, `ber`, `askingPrice` |
 | `valuation` | map or null | API | Copy of the valuation used: `valuationId`, `estimate`, `low`, `high`, `modelVersion` |
-| `metrics` | map | API (US-410) | `lti`, `ltv`, `dti`, `stressedDti`, `monthlyRepayment`, and `checks` (`ltiOk`, `ltvOk`, `dtiOk`, `stressedDtiOk`). `lti`/`dti`/`stressedDti` are null when income is 0. Seed documents carry illustrative numbers marked `source: "seed-illustrative"` and no `checks` |
+| `metrics` | map | API (US-410) | `lti`, `ltv`, `dti`, `stressedDti`, `monthlyRepayment`, and `checks` (`ltiOk`, `ltvOk`, `dtiOk`, `stressedDtiOk`). `lti`/`dti`/`stressedDti` are null when income is 0. Seed documents use the same calculation module (US-604). Since US-405 also `approvalLikelihood`: `{score` 0–100, `band` `high`/`medium`/`low`, `indicative: true`, `note`, `reasons[]`, `version}`, an indicative rule-based score from LTI/LTV/DTI (`ai/calc/likelihood.py`), not a lending decision. Older documents have no `approvalLikelihood` |
+| `greenIncentive` | map | API (US-501), at submission | Green Mortgage preview for US-502: `qualifies` (bool, BER A1–B3), `ber`, `discountBps` (25 or 0), `baseAprBps` (390), `aprBps` (365 or 390). The contract applies the same rule at mint; `metrics` are **not** recomputed with the discount. Not part of the audit record |
 | `riskTier` | string or null | open decision | `low`, `medium`, `high`. Who sets it is not in the backlog — see section 5 |
 | `aiRecommendation` | map or null | API (US-313/414) | `decision`, `deliberationId` (= application ID), `completedAt`. Null while `applied`; set with the move to `ai_deliberated` (section 2.4) |
 | `decision` | map or null | API (US-251/252) | Latest underwriter decision: `outcome` (the status code), `reason` (null for approval), `by` (UID), `at`. Full history in `decisions` (section 2.5) |
-| `loanNote` | map or null | API (US-251/321/331) | Set only on `underwriter_approved`: `tokenId` (int), `txHash` (mint tx, `0x…`), `auditHash` (64 hex, SHA-256 of the audit record), `auditTxHash` (`0x…`), `chainStatus` (`minted`) |
-| `payment` | map or null | API (US-151) | `status`, `paymentId` — S3 |
+| `loanNote` | map or null | API (US-251/321/331) | Set only on `underwriter_approved`: `tokenId` (int), `txHash` (mint tx, `0x…`), `auditHash` (64 hex, SHA-256 of the audit record), `auditTxHash` (`0x…`), `chainStatus` (`minted` → `funded` → `closed`, follows the status, US-323), `chainStatusTxHash` (`0x…`, the last `setStatus` tx; absent while `minted`), `aprBps` (int, **final** rate from the `LoanMinted` event), `baseAprBps` (int), `greenDiscountBps` (int, 25 or 0; US-501) |
+| `mintClaim` | map or null (absent until the first approval attempt) | API only (KI-12) | `{by` (underwriter UID), `at` (timestamp)`}`: set by `claim_for_mint` in one transaction just before an approval mints the loan note; cleared (`null`) by the decision transaction, or released after a failed mint. While it is younger than 5 minutes every other decision on the application gets `409 decision_in_progress`; an older claim is treated as abandoned and taken over. Not returned by the API and not in the audit record |
+| `payment` | map or null | API (US-151) | Set only after the backend confirmed a Stripe (test mode) payment: `status` (`paid`), `paymentId` (= the `payments/{paymentId}` document ID = Stripe PaymentIntent ID). One successful payment per application; never changes `status`; not in the audit record |
 | `createdAt`, `updatedAt` | timestamp | API | Server time |
 
 Allowed input values:
@@ -116,9 +118,19 @@ If the committee fails or returns an invalid result, nothing is written, the sta
 |---|---|---|
 | `agent` | string | `affordability`, `valuation`, `market_research`, `underwriting_strategist` |
 | `model` | string | Model name/version used by that agent (`stub-committee-0` for the stub) |
-| `output` | map | The agent's structured output. Figures are copied from the calculation module, never computed by an LLM |
+| `output` | map | The agent's structured output. Figures are copied from the calculation module, never computed by an LLM (market figures: see below) |
 | `reasoning` | string | The agent's explanation |
 | `timestamp` | string | ISO 8601, UTC, e.g. `2026-11-13T14:02:11.123456+00:00` |
+
+**`market_research` step (US-413).** `output.figures` has one entry per figure
+(`ecb_deposit_rate`, `irish_mortgage_rate`, `house_price_growth`): `label`, `value` (%),
+`source` (URL), `sourceTitle`, `published` (date shown by the search result, or the date a
+saved value was checked), `retrievedAt` (ISO time of the search, `null` for a saved value)
+and `fallback` (`true` = saved value from `ai/research/fallback.toml`, because search failed
+or the figure could not be checked in its snippet). `output.flags`: `rateAboveAssumption`,
+`hotMarket`, `usedFallback` (list of figure keys). Its verdict is `acceptable` or
+`caution`, never a decline. These figures come from web search (Serper, `AL_SERPER_API_KEY`)
+and are checked by code; the LLM only points to where a number is written.
 
 The AI lead may add extra step fields (e.g. `promptVersion`, `input`, `verdict` for US-415);
 the API stores them as given.
@@ -160,26 +172,46 @@ One document per underwriter decision (`underwriter_approved`, `conditionally_ap
 | `auditTxHash` | string or null | Approval only: transaction that stored the hash on-chain |
 
 **Approval mints a loan note (US-321, US-331).** Before the status changes, the API:
-1. builds the **audit record** `{applicationId, decision: {outcome, reason, by, at}, creditMemo,
-   valuation, metrics}` (`creditMemo` from `deliberations/{id}`, null if none),
+0. takes the mint claim (`mintClaim`, KI-12): one transaction re-reads the application, checks
+   that approval is still allowed and that no other claim is active, and sets `{by, at}`,
+1. builds the **audit record v2** `{auditVersion: 2, applicationId, borrowerId, borrowerName,
+   buyerType, financials, property, decision: {outcome, reason, by, at}, creditMemo, valuation,
+   metrics}` (`financials` and `property` are the whole maps; `creditMemo` from
+   `deliberations/{id}`, null if none). Not in it, because they legitimately change after
+   approval: `status`, `statusHistory`, `loanNote`, `payment`, `brokerId`, `riskTier`,
+   `aiRecommendation`, `greenIncentive`, `updatedAt`, `mintClaim`. Loan notes minted with the
+   v1 record (applicationId, decision, creditMemo, valuation, metrics) no longer match,
 2. hashes it: `auditHash = SHA-256(canonical_json(record))` (`backend/app/audit.py`: sorted keys,
    compact, UTF-8, datetimes ISO 8601 UTC),
 3. mints `LoanNote` to the bank's address with `principalCents = loanAmount × 100`,
-   `aprBps = 390` (config), `termYears`, `borrowerRef = SHA-256(borrowerId + secret salt)`,
+   `baseAprBps = 390` (config), `termYears`, `borrowerRef = SHA-256(borrowerId + secret salt)`,
+   `berIndex` (0 = A1 … 14 = G); the contract takes 25 bps off for B3 or better (US-501),
 4. calls `recordAudit(tokenId, auditHash)`,
-5. then writes the status, `decision`, `loanNote` and `decisions/{id}` in one transaction.
+5. then writes the status, `decision`, `loanNote` and `decisions/{id}` in one transaction, which
+   also clears `mintClaim`.
 
-If step 3 or 4 fails, the API returns `502 mint_failed` and the status stays unchanged.
+If step 3 or 4 fails, the API returns `502 mint_failed`, the status stays unchanged and the claim
+is released.
 To verify a decision later, rebuild the record from Firestore, hash it and compare with
 `getAuditHash(tokenId)` on-chain. Conditional approval and decline do not mint.
 
 ### 2.6 Later sprints (shape only, owners fill in details)
 
-- `applications/{id}/messages/{messageId}`: `senderId`, `senderRole`, `text` (1–2000 chars), `sentAt` (server time).
-- `supportRequests/{id}`: `borrowerId`, `applicationId` (optional), `category`, `description`, `status: "open"`, `createdAt`.
-  The reference shown to the user (US-161) is the document ID.
-- `reviews/{id}`: `borrowerId`, `rating` (1–5), `comment` (optional, ≤ 1000 chars), `createdAt`.
-- `payments/{paymentId}`: `applicationId`, `borrowerId`, `amount`, `currency`, `stripePaymentIntentId`, `status`, `createdAt`. Test mode only.
+- `applications/{id}/messages/{messageId}` (US-141/255): `senderId` (= signed-in UID), `senderRole` (= token role),
+  `text` (1–2000 chars), `sentAt` (`serverTimestamp()`); no other fields. One thread per application. Read and create:
+  the borrower, the assigned broker and underwriters, only while the application exists. No edits or deletes.
+  Access follows `brokerId`, so a reassigned broker loses the thread and the new one gets it.
+- `supportRequests/{id}` (US-161): `borrowerId` (= own UID), `applicationId` (optional, must be the borrower's own
+  application), `category` (`my_application`, `payment`, `account`, `other`), `description` (1–2000 chars),
+  `status: "open"`, `createdAt` (`serverTimestamp()`). Borrower creates and reads own (list queries need
+  `where borrowerId == myUid`); staff read all. No client edits or deletes. The reference shown to the user is the document ID.
+- `reviews/{id}` (US-162): `borrowerId` (= own UID), `rating` (integer 1–5), `comment` (optional, ≤ 1000 chars),
+  `createdAt` (`serverTimestamp()`). Borrower creates and reads own; staff (brokers + underwriters) read all. No edits or deletes.
+- `payments/{paymentId}` (US-151): document ID = Stripe PaymentIntent ID. `applicationId`, `borrowerId`, `amount`
+  (int cents, `9500` = €95.00 fast-track appraisal fee), `currency` (`eur`), `stripePaymentIntentId`, `status`
+  (`succeeded`; only confirmed payments are stored), `createdAt` (when the backend confirmed it). Written in the same
+  transaction as `applications/{id}.payment`. Clients read only (borrower own, with `where borrowerId == myUid` for lists; underwriters all); only the
+  backend writes, after Stripe (test mode) confirms.
 
 ## 3. Status codes (lifecycle from backlog section 2.2)
 
@@ -212,8 +244,8 @@ Composite indexes for these are in `firebase/firestore.indexes.json`.
 
 1. Who sets `riskTier`, and from what? Not defined in the backlog. Proposal: the AI committee result (S2);
    null until then, shown as "—".
-2. How a broker gets assigned in S1 (US-304 is S3). Proposal: `AL_DEFAULT_BROKER_UID` config, so every
-   new application goes to the one demo broker.
+2. ~~How a broker gets assigned.~~ Done in S3 (US-304): optional `brokerId` at submission (default
+   `AL_DEFAULT_BROKER_UID`), changed by an underwriter with `POST /applications/{id}/broker`.
 3. Are the 26 counties enough, or does Dublin need splitting for the valuation model? (AI lead)
    S1: kept at 26 counties, because the Property Price Register gives county, not district,
    for the price levels the model is built on.

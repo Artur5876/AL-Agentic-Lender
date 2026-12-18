@@ -9,7 +9,7 @@ import {
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
-  addDoc, collection, doc, getDoc, getDocs, orderBy, query,
+  addDoc, collection, deleteDoc, doc, getDoc, getDocs, orderBy, query,
   serverTimestamp, setDoc, updateDoc, where,
 } from 'firebase/firestore';
 
@@ -46,6 +46,18 @@ beforeEach(async () => {
     await setDoc(doc(db, 'users/aoife'), {
       uid: 'aoife', email: 'aoife@example.com', displayName: 'Aoife', role: 'borrower', createdAt: new Date(),
     });
+    // Sprint 3 collections (US-141/255, US-151, US-161, US-162)
+    await setDoc(doc(db, 'applications/AL-2026-0001/messages/m1'), {
+      senderId: 'ciaran', senderRole: 'broker', text: 'Hi Aoife', sentAt: new Date(),
+    });
+    await setDoc(doc(db, 'payments/p1'), {
+      applicationId: 'AL-2026-0001', borrowerId: 'aoife', amount: 100, currency: 'eur',
+      stripePaymentIntentId: 'pi_test_1', status: 'succeeded', createdAt: new Date(),
+    });
+    await setDoc(doc(db, 'supportRequests/s1'), {
+      borrowerId: 'aoife', category: 'payment', description: 'Help', status: 'open', createdAt: new Date(),
+    });
+    await setDoc(doc(db, 'reviews/r1'), { borrowerId: 'aoife', rating: 4, createdAt: new Date() });
   });
 });
 
@@ -108,20 +120,49 @@ describe('users', () => {
   test('underwriter can read profiles', () => assertSucceeds(getDoc(doc(underwriter(), 'users/aoife'))));
 });
 
-describe('messages (subcollection of an application)', () => {
+describe('messages (subcollection of an application, US-141/255)', () => {
+  const thread = (db, app = 'AL-2026-0001') => collection(db, `applications/${app}/messages`);
   const msg = (overrides = {}) => ({
     senderId: 'aoife', senderRole: 'borrower', text: 'Hello', sentAt: serverTimestamp(), ...overrides,
   });
-  test('borrower writes on own application', () =>
-    assertSucceeds(addDoc(collection(borrower(), 'applications/AL-2026-0001/messages'), msg())));
+  // allowed
+  test('borrower writes on own application', () => assertSucceeds(addDoc(thread(borrower()), msg())));
+  test('borrower reads own thread', () => assertSucceeds(getDocs(thread(borrower()))));
+  test('assigned broker can read thread', () => assertSucceeds(getDocs(thread(broker()))));
+  test('assigned broker can write', () =>
+    assertSucceeds(addDoc(thread(broker()), msg({ senderId: 'ciaran', senderRole: 'broker' }))));
+  test('underwriter can read any thread', () => assertSucceeds(getDocs(thread(underwriter(), 'AL-2026-0002'))));
+  test('underwriter can write', () =>
+    assertSucceeds(addDoc(thread(underwriter()), msg({ senderId: 'rachel', senderRole: 'underwriter' }))));
+  // denied: wrong person
+  test('anonymous cannot read', () => assertFails(getDocs(thread(anonymous()))));
+  test('other borrower cannot read thread', () => assertFails(getDocs(thread(otherBorrower()))));
   test('borrower cannot write on another application', () =>
-    assertFails(addDoc(collection(borrower(), 'applications/AL-2026-0002/messages'), msg())));
-  test('cannot pretend to be someone else', () =>
-    assertFails(addDoc(collection(borrower(), 'applications/AL-2026-0001/messages'), msg({ senderId: 'ciaran' }))));
-  test('assigned broker can read thread', () =>
-    assertSucceeds(getDocs(collection(broker(), 'applications/AL-2026-0001/messages'))));
-  test('other broker cannot read thread', () =>
-    assertFails(getDocs(collection(otherBroker(), 'applications/AL-2026-0001/messages'))));
+    assertFails(addDoc(thread(borrower(), 'AL-2026-0002'), msg())));
+  test('other broker cannot read thread', () => assertFails(getDocs(thread(otherBroker()))));
+  test('other broker cannot write', () =>
+    assertFails(addDoc(thread(otherBroker()), msg({ senderId: 'brokerx', senderRole: 'broker' }))));
+  test('no thread on an application that does not exist', () =>
+    assertFails(addDoc(thread(underwriter(), 'AL-2026-9999'), msg({ senderId: 'rachel', senderRole: 'underwriter' }))));
+  // denied: bad message
+  test('cannot pretend to be someone else', () => assertFails(addDoc(thread(borrower()), msg({ senderId: 'ciaran' }))));
+  test('senderRole must match the token role', () => assertFails(addDoc(thread(borrower()), msg({ senderRole: 'underwriter' }))));
+  test('empty text rejected', () => assertFails(addDoc(thread(borrower()), msg({ text: '' }))));
+  test('text over 2000 chars rejected', () => assertFails(addDoc(thread(borrower()), msg({ text: 'x'.repeat(2001) }))));
+  test('sentAt from the phone clock rejected', () => assertFails(addDoc(thread(borrower()), msg({ sentAt: new Date() }))));
+  test('extra fields rejected', () => assertFails(addDoc(thread(borrower()), msg({ readBy: [] }))));
+  // denied: no edits or deletes, not even by the sender or an underwriter
+  test('sender cannot edit a message', () =>
+    assertFails(updateDoc(doc(broker(), 'applications/AL-2026-0001/messages/m1'), { text: 'edited' })));
+  test('underwriter cannot delete a message', () =>
+    assertFails(deleteDoc(doc(underwriter(), 'applications/AL-2026-0001/messages/m1'))));
+  // US-304: access follows the broker assignment
+  test('after reassignment the old broker loses the thread, the new one gets it', async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      updateDoc(doc(ctx.firestore(), 'applications/AL-2026-0001'), { brokerId: 'brokerx' }));
+    await assertFails(getDocs(thread(broker())));
+    await assertSucceeds(getDocs(thread(otherBroker())));
+  });
 });
 
 describe('backend-only collections', () => {
@@ -133,10 +174,71 @@ describe('backend-only collections', () => {
     assertFails(getDoc(doc(underwriter(), 'counters/applications-2026'))));
 });
 
-describe('reviews', () => {
-  const review = (rating) => ({ borrowerId: 'aoife', rating, createdAt: serverTimestamp() });
-  test('rating 5 accepted', () => assertSucceeds(addDoc(collection(borrower(), 'reviews'), review(5))));
-  test('rating 6 rejected', () => assertFails(addDoc(collection(borrower(), 'reviews'), review(6))));
-  test('broker cannot leave a review', () =>
-    assertFails(addDoc(collection(broker(), 'reviews'), { ...review(4), borrowerId: 'ciaran' })));
+describe('payments (US-151): clients read-only, backend writes)', () => {
+  test('borrower reads own payment', () => assertSucceeds(getDoc(doc(borrower(), 'payments/p1'))));
+  test('borrower lists own payments with a filter', () =>
+    assertSucceeds(getDocs(query(collection(borrower(), 'payments'), where('borrowerId', '==', 'aoife')))));
+  test('underwriter reads any payment', () => assertSucceeds(getDoc(doc(underwriter(), 'payments/p1'))));
+  test('other borrower cannot read it', () => assertFails(getDoc(doc(otherBorrower(), 'payments/p1'))));
+  test('anonymous cannot read', () => assertFails(getDoc(doc(anonymous(), 'payments/p1'))));
+  test('borrower cannot list payments without a filter', () =>
+    assertFails(getDocs(collection(borrower(), 'payments'))));
+  test('borrower cannot mark own payment succeeded', () =>
+    assertFails(updateDoc(doc(borrower(), 'payments/p1'), { status: 'refunded' })));
+  test('underwriter cannot write payments', () =>
+    assertFails(setDoc(doc(underwriter(), 'payments/p2'), { borrowerId: 'aoife', status: 'succeeded' })));
+  test('nobody can delete a payment', () => assertFails(deleteDoc(doc(underwriter(), 'payments/p1'))));
+});
+
+describe('support requests (US-161)', () => {
+  const req = (overrides = {}) => ({
+    borrowerId: 'aoife', category: 'my_application', description: 'Where is my offer?',
+    status: 'open', createdAt: serverTimestamp(), ...overrides,
+  });
+  const col = (db) => collection(db, 'supportRequests');
+  // allowed
+  test('borrower creates own request', () => assertSucceeds(addDoc(col(borrower()), req())));
+  test('borrower links own application', () =>
+    assertSucceeds(addDoc(col(borrower()), req({ applicationId: 'AL-2026-0001' }))));
+  test('borrower reads own request', () => assertSucceeds(getDoc(doc(borrower(), 'supportRequests/s1'))));
+  test('borrower lists own requests with a filter', () =>
+    assertSucceeds(getDocs(query(col(borrower()), where('borrowerId', '==', 'aoife')))));
+  test('broker reads requests', () => assertSucceeds(getDocs(col(broker()))));
+  test('underwriter reads requests', () => assertSucceeds(getDoc(doc(underwriter(), 'supportRequests/s1'))));
+  // denied
+  test('other borrower cannot read it', () => assertFails(getDoc(doc(otherBorrower(), 'supportRequests/s1'))));
+  test('borrower cannot list all requests', () => assertFails(getDocs(col(borrower()))));
+  test('cannot create for someone else', () => assertFails(addDoc(col(borrower()), req({ borrowerId: 'sean' }))));
+  test("cannot link another borrower's application", () =>
+    assertFails(addDoc(col(borrower()), req({ applicationId: 'AL-2026-0002' }))));
+  test('unknown category rejected', () => assertFails(addDoc(col(borrower()), req({ category: 'complaint' }))));
+  test('status must start as open', () => assertFails(addDoc(col(borrower()), req({ status: 'resolved' }))));
+  test('empty description rejected', () => assertFails(addDoc(col(borrower()), req({ description: '' }))));
+  test('createdAt from the phone clock rejected', () => assertFails(addDoc(col(borrower()), req({ createdAt: new Date() }))));
+  test('staff cannot create one', () => assertFails(addDoc(col(broker()), req({ borrowerId: 'ciaran' }))));
+  test('no edits (even own)', () => assertFails(updateDoc(doc(borrower(), 'supportRequests/s1'), { status: 'closed' })));
+  test('no deletes', () => assertFails(deleteDoc(doc(underwriter(), 'supportRequests/s1'))));
+});
+
+describe('reviews (US-162)', () => {
+  const review = (overrides = {}) => ({ borrowerId: 'aoife', rating: 5, createdAt: serverTimestamp(), ...overrides });
+  const col = (db) => collection(db, 'reviews');
+  // allowed
+  test('rating 5 accepted', () => assertSucceeds(addDoc(col(borrower()), review())));
+  test('rating 1 with a comment accepted', () =>
+    assertSucceeds(addDoc(col(borrower()), review({ rating: 1, comment: 'Slow.' }))));
+  test('borrower reads own review', () => assertSucceeds(getDoc(doc(borrower(), 'reviews/r1'))));
+  test('broker reads reviews (staff)', () => assertSucceeds(getDocs(col(broker()))));
+  test('underwriter reads reviews', () => assertSucceeds(getDoc(doc(underwriter(), 'reviews/r1'))));
+  // denied
+  test('rating 6 rejected', () => assertFails(addDoc(col(borrower()), review({ rating: 6 }))));
+  test('rating 0 rejected', () => assertFails(addDoc(col(borrower()), review({ rating: 0 }))));
+  test('rating 4.5 rejected', () => assertFails(addDoc(col(borrower()), review({ rating: 4.5 }))));
+  test('comment over 1000 chars rejected', () =>
+    assertFails(addDoc(col(borrower()), review({ comment: 'x'.repeat(1001) }))));
+  test('cannot review as someone else', () => assertFails(addDoc(col(borrower()), review({ borrowerId: 'sean' }))));
+  test('broker cannot leave a review', () => assertFails(addDoc(col(broker()), review({ borrowerId: 'ciaran' }))));
+  test('other borrower cannot read it', () => assertFails(getDoc(doc(otherBorrower(), 'reviews/r1'))));
+  test('no edits', () => assertFails(updateDoc(doc(borrower(), 'reviews/r1'), { rating: 1 })));
+  test('no deletes', () => assertFails(deleteDoc(doc(borrower(), 'reviews/r1'))));
 });

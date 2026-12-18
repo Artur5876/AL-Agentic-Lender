@@ -1,0 +1,130 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 3691 >>
+stream
+BT /F2 18 Tf 50 792 Td (Audit pack AL-2026-0117) Tj ET
+BT /F2 12 Tf 50 758 Td (Application) Tj ET
+50 752 m 545 752 l 0.8 G S
+BT /F1 10 Tf 50 736 Td (Reference) Tj ET
+BT /F1 10 Tf 200 736 Td (AL-2026-0117) Tj ET
+BT /F1 10 Tf 50 719 Td (Borrower) Tj ET
+BT /F1 10 Tf 200 719 Td (Aoife Byrne) Tj ET
+BT /F1 10 Tf 50 702 Td (Current status) Tj ET
+BT /F1 10 Tf 200 702 Td (Underwriter Approved) Tj ET
+BT /F2 12 Tf 50 677 Td (Decision) Tj ET
+50 671 m 545 671 l 0.8 G S
+BT /F1 10 Tf 50 655 Td (Decision) Tj ET
+BT /F1 10 Tf 200 655 Td (Underwriter Approved) Tj ET
+BT /F1 10 Tf 50 638 Td (Reason) Tj ET
+BT /F1 10 Tf 200 638 Td (Not recorded) Tj ET
+BT /F1 10 Tf 50 621 Td (Approver \(user ID\)) Tj ET
+BT /F1 10 Tf 200 621 Td (uw-rachel) Tj ET
+BT /F1 10 Tf 50 604 Td (Decision date \(UTC\)) Tj ET
+BT /F1 10 Tf 200 604 Td (2026-12-18T14:52:16.913Z) Tj ET
+BT /F1 10 Tf 50 587 Td (Credit memo summary) Tj ET
+BT /F1 10 Tf 200 587 Td ([STUB - not real AI advice] Passes every calculation-module) Tj ET
+BT /F1 10 Tf 200 574 Td (check \(LTI, LTV, DTI, stressed DTI\). \(placeholder advice from) Tj ET
+BT /F1 10 Tf 200 561 Td (the stub committee, not real AI output\)) Tj ET
+BT /F2 12 Tf 50 536 Td (Valuation) Tj ET
+50 530 m 545 530 l 0.8 G S
+BT /F1 10 Tf 50 514 Td (Asking price) Tj ET
+BT /F1 10 Tf 200 514 Td (€395,000) Tj ET
+BT /F1 10 Tf 50 497 Td (ML estimate) Tj ET
+BT /F1 10 Tf 200 497 Td (€342,000) Tj ET
+BT /F1 10 Tf 50 480 Td (Estimate range \(80%\)) Tj ET
+BT /F1 10 Tf 200 480 Td (€230,000 to €484,000) Tj ET
+BT /F1 10 Tf 50 463 Td (Valuation model) Tj ET
+BT /F1 10 Tf 200 463 Td (gbr-2) Tj ET
+BT /F2 12 Tf 50 438 Td (Affordability and loan) Tj ET
+50 432 m 545 432 l 0.8 G S
+BT /F1 10 Tf 50 416 Td (Loan amount) Tj ET
+BT /F1 10 Tf 200 416 Td (€300,000) Tj ET
+BT /F1 10 Tf 50 399 Td (Term) Tj ET
+BT /F1 10 Tf 200 399 Td (30 years) Tj ET
+BT /F1 10 Tf 50 382 Td (LTV) Tj ET
+BT /F1 10 Tf 200 382 Td (87.7% \(Pass\)) Tj ET
+BT /F1 10 Tf 50 365 Td (DTI) Tj ET
+BT /F1 10 Tf 200 365 Td (21.9% \(Pass\)) Tj ET
+BT /F1 10 Tf 50 348 Td (Stress-tested DTI) Tj ET
+BT /F1 10 Tf 200 348 Td (26.5% \(Pass\)) Tj ET
+BT /F1 10 Tf 50 331 Td (LTI) Tj ET
+BT /F1 10 Tf 200 331 Td (3.16x \(Pass\)) Tj ET
+BT /F1 10 Tf 50 314 Td (Monthly repayment) Tj ET
+BT /F1 10 Tf 200 314 Td (€1,432.25) Tj ET
+BT /F2 12 Tf 50 289 Td (On-chain record) Tj ET
+50 283 m 545 283 l 0.8 G S
+BT /F1 10 Tf 50 267 Td (Loan note token ID) Tj ET
+BT /F1 10 Tf 200 267 Td (#1) Tj ET
+BT /F1 10 Tf 50 250 Td (Chain status) Tj ET
+BT /F1 10 Tf 200 250 Td (minted) Tj ET
+BT /F1 10 Tf 50 233 Td (Mint transaction hash) Tj ET
+BT /F3 8.5 Tf 200 233 Td (0x2d2cb980599815f19730b8d713324c2ddc7ea98d8d7eab4eaa6c1b45ca868327) Tj ET
+BT /F1 10 Tf 50 216 Td (Audit hash \(SHA-256\)) Tj ET
+BT /F3 8.5 Tf 200 216 Td (9ac1965da494e5255d78275fc6c90305966690f1bf72ebfbeabbba62191c58aa) Tj ET
+BT /F1 10 Tf 50 199 Td (Audit transaction hash) Tj ET
+BT /F3 8.5 Tf 200 199 Td (0xa34481528fe6586673c1abb4322552360ed5076ec040478a1bd0a27d39546cf3) Tj ET
+BT /F1 10 Tf 50 182 Td (On-chain hash) Tj ET
+BT /F3 8.5 Tf 200 182 Td (9ac1965da494e5255d78275fc6c90305966690f1bf72ebfbeabbba62191c58aa) Tj ET
+BT /F1 10 Tf 50 165 Td (Recomputed hash \(from) Tj ET
+BT /F1 10 Tf 50 152 Td (Firestore now\)) Tj ET
+BT /F3 8.5 Tf 200 165 Td (9ac1965da494e5255d78275fc6c90305966690f1bf72ebfbeabbba62191c58aa) Tj ET
+BT /F1 10 Tf 50 135 Td (Stored hash \(saved at) Tj ET
+BT /F1 10 Tf 50 122 Td (approval\)) Tj ET
+BT /F3 8.5 Tf 200 135 Td (9ac1965da494e5255d78275fc6c90305966690f1bf72ebfbeabbba62191c58aa) Tj ET
+BT /F1 10 Tf 50 105 Td (Hash matches on-chain) Tj ET
+BT /F1 10 Tf 200 105 Td (Yes) Tj ET
+BT /F1 10 Tf 50 88 Td (Checked at \(UTC\)) Tj ET
+BT /F1 10 Tf 200 88 Td (2026-12-18T14:52:21.094752Z) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 9 0 R >>
+endobj
+9 0 obj
+<< /Length 469 >>
+stream
+BT /F1 10 Tf 50 792 Td (Note) Tj ET
+BT /F1 10 Tf 200 792 Td (The audit hash was written on-chain in the audit transaction) Tj ET
+BT /F1 10 Tf 200 779 Td (above. The API read it back from the chain and compared it) Tj ET
+BT /F1 10 Tf 200 766 Td (with the hash recomputed from the stored record.) Tj ET
+BT /F2 12 Tf 50 741 Td (Pack) Tj ET
+50 735 m 545 735 l 0.8 G S
+BT /F1 10 Tf 50 719 Td (Generated \(UTC\)) Tj ET
+BT /F1 10 Tf 200 719 Td (2026-12-18T14:52:21.119Z) Tj ET
+endstream
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000218 00000 n 
+0000000320 00000 n 
+0000000415 00000 n 
+0000000561 00000 n 
+0000004304 00000 n 
+0000004450 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+4970
+%%EOF

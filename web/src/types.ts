@@ -25,16 +25,57 @@ export interface Application {
   borrowerName: string;
   brokerId: string | null;
   status: Status;
+  buyerType?: "first_time" | "subsequent";
   property?: {
     county?: string;
     propertyType?: string;
     askingPrice?: number;
+    floorAreaM2?: number;
+    bedrooms?: number;
+    ber?: string;
   };
   financials?: {
+    grossAnnualIncome?: number;
+    monthlyDebts?: number;
+    deposit?: number;
     loanAmount?: number;
+    termYears?: number;
   };
-  // ltv is a FRACTION (0.882 = 88.2%). metrics is null until US-410 is connected.
-  metrics?: { ltv?: number | null } | null;
+  valuation?: {
+    estimate?: number;
+    low?: number;
+    high?: number;
+    modelVersion?: string;
+  } | null;
+  // Ratios are FRACTIONS (0.882 = 88.2%); lti is a multiple (3.5 = 3.5x income).
+  // metrics is null until US-410 is connected; lti/dti/stressedDti are null when income is 0.
+  metrics?: {
+    lti?: number | null;
+    ltv?: number | null;
+    dti?: number | null;
+    stressedDti?: number | null;
+    monthlyRepayment?: number | null;
+    checks?: { ltiOk?: boolean; ltvOk?: boolean; dtiOk?: boolean; stressedDtiOk?: boolean };
+  } | null;
+  // Latest underwriter decision (US-251/252). reason is null for an approval.
+  decision?: { outcome?: Status; reason?: string | null; by?: string; at?: { toDate(): Date } | null } | null;
+  // Set only on underwriter_approved (US-251/321/331). Minted by the backend, never by the browser.
+  loanNote?: {
+    tokenId?: number;
+    txHash?: string;
+    auditHash?: string;
+    auditTxHash?: string;
+    chainStatus?: string;
+  } | null;
+  // Green Mortgage preview (US-501), set by the API at submission; shown by US-502.
+  // Missing on applications made before US-501. APRs are basis points: 390 = 3.90%.
+  greenIncentive?: {
+    qualifies?: boolean;
+    ber?: string;
+    discountBps?: number;
+    baseAprBps?: number;
+    aprBps?: number;
+  } | null;
   // Null until someone decides who sets it (open decision 1 in the data model).
   riskTier?: RiskTier | null;
 }

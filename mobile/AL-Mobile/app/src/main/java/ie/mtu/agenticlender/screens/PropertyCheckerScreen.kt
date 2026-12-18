@@ -112,10 +112,8 @@ fun PropertyCheckerScreen(
             .padding(16.dp)
     ) {
 
-        Text(
-            text = "Property Checker",
-            style = MaterialTheme.typography.headlineMedium
-        )
+        // The title is in the app's top bar, and "My application", "Estimate" and "Help"
+        // are in the bottom bar (navigation/AppNavigation.kt), so they aren't repeated here.
 
         Spacer(modifier = Modifier.height(16.dp))
 

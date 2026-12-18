@@ -8,6 +8,7 @@ import threading
 
 import pytest
 from fastapi.testclient import TestClient
+from valuation.train import MODEL_VERSION
 
 from app import integrations
 from app.chain import FakeChain
@@ -76,7 +77,7 @@ def valuate(client, **changes):
 def test_valuation_uses_the_model(client):
     body = valuate(client)
     assert body["isStub"] is False and body["valuationId"]
-    assert body["modelVersion"] == "gbr-1"
+    assert body["modelVersion"] == MODEL_VERSION
     assert 0 < body["low"] < body["estimate"] < body["high"]
 
 
@@ -115,7 +116,8 @@ def test_submit_creates_applied_application(client):
     assert app["brokerId"] == "broker-ciaran"
     assert app["statusHistory"][0]["status"] == "applied"
     assert set(app["metrics"]) == {"lti", "ltv", "dti", "stressedDti",
-                                   "monthlyRepayment", "checks"}
+                                   "monthlyRepayment", "checks", "approvalLikelihood"}
+    assert app["metrics"]["approvalLikelihood"]["indicative"] is True   # US-405
 
 
 def test_references_are_sequential(client):
@@ -229,6 +231,34 @@ def test_decline_without_reason_is_422(client):
                     headers=UNDERWRITER)
     assert r.status_code == 422
     assert r.json()["error"]["code"] == "reason_required"
+
+
+# US-252 / KI-42: loan 360,000 on a 395,000 asking price with no valuation is LTV 91.1%.
+OVER_LTV_APPLICATION = {**APPLICATION, "financials": {
+    **APPLICATION["financials"], "deposit": 35000, "loanAmount": 360000}}
+
+
+def test_approve_above_ltv_limit_without_reason_is_422(client, repo):
+    body = submit(client, body=OVER_LTV_APPLICATION).json()
+    assert body["metrics"]["checks"]["ltvOk"] is False
+    r = client.post(f"/applications/{body['id']}/status",
+                    json={"to": "underwriter_approved"}, headers=UNDERWRITER)
+    assert r.status_code == 422
+    assert r.json()["error"]["code"] == "reason_required"
+    # Nothing changed and no loan note was minted.
+    app = repo.get_application(body["id"])
+    assert app["status"] == "ai_deliberated" and app.get("loanNote") is None
+    assert app.get("mintClaim") is None
+
+
+def test_approve_above_ltv_limit_with_reason_is_allowed(client):
+    app_id = submit(client, body=OVER_LTV_APPLICATION).json()["id"]
+    r = client.post(f"/applications/{app_id}/status",
+                    json={"to": "underwriter_approved", "reason": "Guarantor in place"},
+                    headers=UNDERWRITER)
+    assert r.status_code == 200
+    assert r.json()["status"] == "underwriter_approved"
+    assert r.json()["decision"]["reason"] == "Guarantor in place"
 
 
 def test_unknown_application_is_404(client):

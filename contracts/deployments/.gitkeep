@@ -1,0 +1,2 @@
+# Keeps this folder in git so Docker bind-mounts it as the current user, not root.
+# local.json (written by the deploy) is git-ignored.

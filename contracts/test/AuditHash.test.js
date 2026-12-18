@@ -15,7 +15,7 @@ describe("LoanNote audit hash (US-331)", function () {
     note = await ethers.deployContract("LoanNote", [admin.address]);
     MINTER_ROLE = await note.MINTER_ROLE();
     await note.connect(admin).grantRole(MINTER_ROLE, minter.address);
-    await note.connect(minter).mint(bank.address, 33_500_000n, 390, 30, REF); // token 1
+    await note.connect(minter).mint(bank.address, 33_500_000n, 390, 30, REF, 8); // token 1 (C3)
   });
 
   it("records the hash, emits AuditRecorded and reads it back", async function () {
@@ -66,7 +66,7 @@ describe("LoanNote audit hash (US-331)", function () {
   });
 
   it("keeps hashes separate per token", async function () {
-    await note.connect(minter).mint(bank.address, 1n, 390, 25, REF); // token 2
+    await note.connect(minter).mint(bank.address, 1n, 390, 25, REF, 8); // token 2
     await note.connect(minter).recordAudit(1, HASH);
     await note.connect(minter).recordAudit(2, OTHER_HASH);
     expect(await note.getAuditHash(1)).to.equal(HASH);

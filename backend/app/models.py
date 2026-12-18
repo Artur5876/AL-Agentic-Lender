@@ -73,6 +73,17 @@ class ApplicationCreate(ApiModel):
     financials: Financials
     property: PropertyWithPrice
     valuation_id: str | None = None
+    broker_id: str | None = Field(
+        default=None, min_length=1, max_length=128,
+        description="Optional (US-304): UID of a user with role broker. Omitted = the default "
+                    "broker from config (AL_DEFAULT_BROKER_UID), or null.")
+
+
+class BrokerAssignment(ApiModel):
+    """Body of POST /applications/{id}/broker (US-304, underwriter only)."""
+
+    broker_id: str = Field(min_length=1, max_length=128,
+                           description="UID of a user with role broker.")
 
 
 # ---------- borrowing estimate (US-111) ----------
@@ -97,6 +108,57 @@ class AffordabilityOut(ApiModel):
         description="(monthlyDebts + monthlyRepayment) / monthly income. Null when income is 0.")
     indicative_only: Literal[True] = Field(
         default=True, description="Always true: an estimate, not an offer. Nothing is saved.")
+
+
+class AuditCheckOut(ApiModel):
+    """GET /applications/{id}/audit-check (US-332). Read-only; writes nothing."""
+
+    application_id: str
+    token_id: int = Field(description="LoanNote token ID from application.loanNote.")
+    recomputed_hash: str = Field(
+        description="SHA-256 (64 hex) of the audit record rebuilt from Firestore now.")
+    stored_hash: str | None = Field(description="loanNote.auditHash saved at approval.")
+    on_chain_hash: str = Field(description="LoanNote.getAuditHash(tokenId), 64 hex, no 0x.")
+    matches: bool = Field(description="recomputedHash == onChainHash.")
+    chain_status: str | None = Field(
+        default=None, description="loanNote.chainStatus in Firestore (US-323).")
+    on_chain_status: str = Field(
+        description="LoanNote status read from the chain: minted, funded or closed (US-323).")
+    checked_at: datetime
+
+
+class StressResultOut(ApiModel):
+    shock_bps: int
+    monthly_repayment: float
+    dti: float | None = Field(description="None when gross annual income is 0.")
+    breach: bool = Field(description="dti above dtiLimit (calc module check). "
+                                     "False when dti is None.")
+
+
+class StressApplicationOut(ApiModel):
+    application_id: str
+    status: Status
+    results: list[StressResultOut]
+
+
+class StressScenarioOut(ApiModel):
+    shock_bps: int
+    breaches: int
+    dti_unavailable: int = Field(description="Applications with dti None (income 0).")
+    average_dti: float | None = Field(
+        description="Mean dti, skipping None; None when no application has a dti.")
+    average_monthly_repayment: float | None = Field(
+        description="Mean monthlyRepayment over all applications; None when there are none.")
+
+
+class StressTestOut(ApiModel):
+    """POST /stress-test (US-241). Read-only; writes nothing."""
+
+    dti_limit: float = Field(description="max_dti from the calculation module.")
+    checked_at: datetime
+    application_count: int
+    scenarios: list[StressScenarioOut]
+    applications: list[StressApplicationOut]
 
 
 class StatusChange(ApiModel):
@@ -135,9 +197,16 @@ class ApplicationOut(ApiModel):
                                   " completedAt. Null while status is 'applied'.")
     decision: dict | None = Field(
         default=None, description="Latest underwriter decision: outcome, reason, by, at.")
+    green_incentive: dict | None = Field(
+        default=None, description="US-501/502, set at submission: qualifies, ber, discountBps,"
+                                  " baseAprBps, aprBps (preview; the contract applies it).")
+    payment: dict | None = Field(
+        default=None, description="US-151, set after a confirmed Stripe payment: status "
+                                  "('paid'), paymentId.")
     loan_note: dict | None = Field(
         default=None, description="Set on approval: tokenId, txHash, auditHash, auditTxHash,"
-                                  " chainStatus ('minted').")
+                                  " chainStatus ('minted'), aprBps (final), baseAprBps,"
+                                  " greenDiscountBps.")
     created_at: datetime
     updated_at: datetime
 
@@ -150,3 +219,29 @@ class ErrorBody(ApiModel):
 
 class ErrorResponse(ApiModel):
     error: ErrorBody
+
+
+# ---------- fast-track appraisal fee (US-151) ----------
+
+class PaymentStartOut(ApiModel):
+    """POST /applications/{id}/payments. Open Stripe PaymentSheet with clientSecret +
+    publishableKey. Nothing is stored yet."""
+
+    payment_id: str = Field(description="Stripe PaymentIntent ID (pi_...).")
+    client_secret: str
+    publishable_key: str
+    amount: int = Field(description="In cents: 9500 = EUR 95.00.")
+    currency: Literal["eur"]
+
+
+class PaymentOut(ApiModel):
+    """POST /applications/{id}/payments/{paymentId}/confirm: the stored payments/{paymentId}."""
+
+    payment_id: str
+    application_id: str
+    borrower_id: str
+    amount: int
+    currency: Literal["eur"]
+    stripe_payment_intent_id: str
+    status: Literal["succeeded"]
+    created_at: datetime
